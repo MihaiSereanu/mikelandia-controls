@@ -2,12 +2,53 @@ import { ACTOR_COMMANDS } from "../../kernel/state/command-names.mjs";
 import { CommandError } from "../../foundry/commands/command-error.mjs";
 import { fallbackIntegration } from "../fallback/integration.mjs";
 import { readWarhammerContext } from "./context.mjs";
+import { ownedWarhammerItem } from "./items.mjs";
 
 export const WARHAMMER_CATALOGUE = "world.wfrp5-consumers-guide";
 const physicalTypes = new Set(["weapon", "armour", "ammunition", "trapping", "container", "money"]);
 const fail = (code, message) => new CommandError(code, message);
 const readable = (pack, user) => pack?.documentName === "Item" && pack.visible === true
   && (typeof pack.testUserPermission !== "function" || pack.testUserPermission(user, "OBSERVER"));
+
+export function warhammerRemovalActions(actor, game, user = game?.user) {
+  const context = readWarhammerContext(game);
+  if (!context || actor?.type !== "character" || !fallbackIntegration.isActorEligible(actor, user)
+    || typeof actor.deleteEmbeddedDocuments !== "function") return [];
+  return Array.from(actor.items?.contents ?? actor.items ?? []).flatMap(item => {
+    try {
+      if (!physicalTypes.has(item.type) || item.type === "money" || !/^[a-zA-Z0-9_-]{1,128}$/u.test(item.id)
+        || ownedWarhammerItem(actor, String(item.id), item.type) !== item) return [];
+      return [{ id: `delete:${item.id}`, label: item.name,
+        revision: JSON.stringify([context.revision, item.name, item.type, item.system?.quantity?.value, item._stats?.modifiedTime]) }];
+    } catch { return []; }
+  });
+}
+
+export async function removeWarhammerItem(action, { actor, assertCurrent, sourceUuid }, getGame) {
+  const id = action.id.slice(7);
+  const item = actor.items?.get?.(id) ?? Array.from(actor.items?.contents ?? actor.items ?? []).find(item => String(item.id) === id);
+  const check = () => {
+    assertCurrent();
+    const current = warhammerRemovalActions(actor, getGame()).find(current => current.id === action.id);
+    if (!current || ownedWarhammerItem(actor, id, item?.type) !== item) throw fail("CAPABILITY_UNAVAILABLE", "This item can no longer be deleted.");
+    if (current.revision !== action.revision) throw fail("STALE_STATE", "The item changed. Reopen the deletion confirmation.");
+  };
+  check();
+  const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
+  if (typeof DialogV2?.confirm !== "function") throw fail("CAPABILITY_UNAVAILABLE", "Item deletion confirmation is unavailable.");
+  const escaped = String(item.name).replace(/[&<>"']/gu, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+  let removed = false;
+  await DialogV2.confirm({
+    window: { title: "Delete item" }, content: `<p>Do you want to delete ${escaped}?</p>`, modal: true, rejectClose: false,
+    no: { label: "No", default: true },
+    yes: { label: "Yes", callback: async () => {
+      check();
+      await actor.deleteEmbeddedDocuments("Item", [id]);
+      removed = true;
+    } }
+  });
+  return { ok: true, cancelled: !removed, actorSourceUuid: sourceUuid };
+}
 
 export function warhammerInventoryAvailable(actor, game, user = game?.user) {
   return !!readWarhammerContext(game) && actor?.type === "character" && fallbackIntegration.isActorEligible(actor, user)

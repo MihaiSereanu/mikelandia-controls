@@ -33,7 +33,7 @@ test("Party lists Observer PCs alphabetically without changing owned Character s
   const f = setup(t);
   const observer = createActor({ id: "observer", uuid: "Actor.observer", type: "Player", name: "Alma",
     testUserPermission: (_user, level) => level === "OBSERVER", items: [] });
-  observer.items.push(supply(observer, "water", "Waterskin", 2));
+  observer.items.push(supply(observer, "rations", "Rations", 2));
   observer.items[0].isOwner = false;
   const denied = createActor({ id: "denied", type: "Player", testUserPermission: () => false });
   Object.defineProperty(denied, "system", { get() { throw new Error("Denied actor data read"); } });
@@ -64,7 +64,7 @@ test("Supplies include each identified carried stack and reject unrelated, hidde
     supply(f.actor, "secret-water", "Waterskin", 7, { isIdentified: false }), supply(f.actor, "renamed", "Magic waterskin", 1));
   const hidden = supply(f.actor, "hidden", "Rations", 8); hidden.visible = false; f.actor.items.push(hidden);
   const items = f.session.read().party.members[0].supplies;
-  assert.deepEqual(items.map(item => [item.name, item.quantity]), [["Rations", 3], ["Waterskin", 1], ["Ration", 2]]);
+  assert.deepEqual(items.map(item => [item.name, item.quantity]), [["Rations", 3], ["Ration", 2]]);
 });
 
 test("Party quantity writes use native inventory validation for Owner PCs and reject observer, stale and unrelated requests", async t => {
@@ -77,7 +77,7 @@ test("Party quantity writes use native inventory validation for Owner PCs and re
   f.actor.testUserPermission = (_user, level) => level === "OBSERVER";
   await assert.rejects(f.gateway.execute(C.EDIT_PARTY_SUPPLY, fresh), { code: "FORBIDDEN" });
   f.actor.testUserPermission = () => true;
-  for (const mutate of [() => { f.actor.items.get("rations").name = "Torch"; }, () => { f.actor.name = "Group"; }]) {
+  for (const mutate of [() => { f.actor.items.get("rations").name = "Waterskin"; }, () => { f.actor.name = "Group"; }]) {
     mutate();
     await assert.rejects(f.gateway.execute(C.EDIT_PARTY_SUPPLY, fresh), { code: "CAPABILITY_UNAVAILABLE" });
   }
@@ -97,7 +97,7 @@ test("Party native removal confirmation rechecks supply identity and view lifeti
   assert.equal(f.actor.items.get("rations").system.quantity, 3);
   current = true;
   globalThis.foundry.applications.api.DialogV2.confirm = async config => {
-    f.actor.items.get("rations").name = "Torch"; return config.yes.callback();
+    f.actor.items.get("rations").name = "Waterskin"; return config.yes.callback();
   };
   await assert.rejects(f.gateway.execute(C.EDIT_PARTY_SUPPLY, request), { code: "CAPABILITY_UNAVAILABLE" });
   assert.ok(f.actor.items.get("rations"));
@@ -125,7 +125,7 @@ test("Native GM ownership grants Party supply controls while invalid quantities 
 test("Unselected observer HP, supplies and permission hooks publish Party changes", async t => {
   const f = setup(t), other = createActor({ id: "other", uuid: "Actor.other", type: "Player", name: "Zara",
     testUserPermission: (_user, level) => level === "OBSERVER" });
-  other.items = collection([supply(other, "water", "Waterskin", 2)]);
+  other.items = collection([supply(other, "rations", "Rations", 2)]);
   f.game.actors.push(other);
   const scope = createTaskScope("party-test"), published = [];
   t.after(() => scope.dispose());

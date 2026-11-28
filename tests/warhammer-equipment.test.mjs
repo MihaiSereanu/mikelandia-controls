@@ -109,6 +109,23 @@ for (const use5e of [true]) test(`5e clothing and wearable containers use native
   await assert.rejects(execute(staleBackpack), { code: "CAPABILITY_UNAVAILABLE" });
 });
 
+test("equipment toggles project icon controls and toast only after successful native updates", async t => {
+  const { sword, payload, execute, view } = setup(t);
+  const toasts = [];
+  installGlobals(t, { ui: { notifications: { info: (message, options) => toasts.push({ message, options }) } } });
+  const row = view().panels.find(tab => tab.id === "trappings").sections.find(section => section.id === "weapons").rows.find(row => row.id === sword.id);
+  assert.equal(row.equipment.editControl, "toggle");
+  await execute(payload("equipped:sword", false));
+  assert.deepEqual(toasts, [{ message: "Unequipped Sword", options: { console: false, escape: true } }]);
+  await execute(payload("equipped:sword", true));
+  assert.equal(toasts.at(-1).message, "Equipped Sword");
+  sword.update = async () => undefined;
+  assert.equal((await execute(payload("equipped:sword", false))).cancelled, true);
+  sword.update = async () => { throw new Error("Equipment update failed"); };
+  await assert.rejects(execute(payload("equipped:sword", false)), /Equipment update failed/);
+  assert.equal(toasts.length, 2);
+});
+
 test("mount reassignment invalidates edits and unresolved mounts disappear safely", async t => {
   const { actor, mount, payload, execute, view } = setup(t);
   const old = payload("mounted", true);

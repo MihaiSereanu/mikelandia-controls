@@ -46,6 +46,9 @@ try {
     style.textContent =
       '.mc-profile-secondary-action i, .mc-profile-action i { font-family: "Native fixture icons"; font-weight: 900; font-style: normal; } .mc-profile-secondary-action .fa-bed::before { content: "\\f236"; } .mc-profile-action .fa-dice::before { content: "\\f522"; }';
     document.head.append(style);
+    const trashStyle = document.createElement("style");
+    trashStyle.textContent = '.mc-profile-item-delete i, .mc-profile-equipment-toggle i { font-family: "Native fixture icons"; font-weight: 900; font-style: normal; } .mc-profile-item-delete .fa-trash-can::before { content: "\\f2ed"; } .mc-profile-equipment-toggle .fa-hand::before { content: "\\f256"; } .mc-profile-equipment-toggle .fa-backpack::before { content: "\\f5d4"; }';
+    document.head.append(trashStyle);
   }
   let use5e = initial5e;
   if (params.has("unprotected")) document.querySelector("main").removeAttribute("data-mc-style-authority");
@@ -62,6 +65,17 @@ try {
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#38434f"/><circle cx="40" cy="27" r="15" fill="#b3bdc4"/><path d="M12 80V66a28 28 0 0 1 56 0v14" fill="#b3bdc4"/></svg>',
     );
   const actor = createWarhammerActor({ img: portrait });
+  const equipmentToasts = [];
+  globalThis.ui = { notifications: { info: (message, options) => equipmentToasts.push({ message, options }) } };
+  const deletedItems = [];
+  actor.deleteEmbeddedDocuments = async (type, ids) => {
+    check("Deletion uses native embedded Item API", type === "Item" && ids.length === 1);
+    const item = actor.items.find(item => item.id === ids[0]);
+    deletedItems.push(item);
+    actor.items.splice(actor.items.indexOf(item), 1);
+    Hooks.emit("deleteItem", item, {});
+    return [item];
+  };
   actor.system.details = { status: { value: "Brass 3" } };
   actor.system.details.move = { value: 4, walk: "8", run: "16" };
   actor.system.details.experience = { current: 100, spent: 200, total: 300 };
@@ -542,7 +556,7 @@ try {
     "embedded chooser does not scroll the profile on mount",
     window.scrollY === 0,
   );
-  if (!params.has("layout-only") && !params.has("profile-improvements")) {
+  if (!params.has("layout-only") && !params.has("profile-improvements") && !params.has("removal")) {
     const characteristicButton = screen.querySelector(
       '[data-profile-action="characteristic:ws"]',
     );
@@ -1432,39 +1446,35 @@ try {
     check("Each inventory section closes independently", !inventorySection("money").open && inventorySection("weapons").open && !inventorySection("money").querySelector("dl").checkVisibility());
     for (const id of ["weapons", "armour", "trappings", "containers"]) {
       const section = screen.querySelector(`[data-profile-section="${id}"]`);
-      const label = section.querySelector(".mc-profile-equipment-heading");
-      const title = section.querySelector("h3");
-      check(`${id} has one Equipped label in its heading`, label?.textContent === "Equipped" && section.querySelectorAll(".mc-profile-equipment-heading").length === 1);
-      const headingBounds = title.getBoundingClientRect(), labelBounds = label.getBoundingClientRect();
-      check(`${id} Equipped sits beside the section title`, headingBounds.top < labelBounds.bottom && headingBounds.bottom > labelBounds.top);
-      const row = section.querySelector(".mc-profile-equipment-row");
-      check(`${id} Equipped keeps its text size and uses muted color`, getComputedStyle(label).fontSize === getComputedStyle(row).fontSize && getComputedStyle(label).color !== getComputedStyle(title).color);
-      const checkboxBounds = section.querySelector('[data-profile-resource-input^="equipped:"]').getBoundingClientRect();
-      check(`${id} Equipped is centered above its checkboxes`, Math.abs((labelBounds.left + labelBounds.right - checkboxBounds.left - checkboxBounds.right) / 2) <= 1);
+      check(`${id} has no Equipped heading or checkbox column`, !section.querySelector(".mc-profile-equipment-heading, .mc-profile-equipment-row, input[type=checkbox]"));
+      check(`${id} has inline equipment status buttons`, section.querySelector(".mc-profile-equipment-toggle"));
+      check(`${id} retains full-width inventory rows`, section.querySelector(".mc-profile-row").getBoundingClientRect().width >= section.querySelector("dl").clientWidth - 1);
       check(`${id} item rows omit repeated Equipped text`, [...section.querySelectorAll(".mc-profile-row")].every(row => !row.textContent.includes("Equipped")));
     }
     for (const id of ["money", "ammunition"]) check(`${id} omits the equipment heading`, !screen.querySelector(`[data-profile-section="${id}"] .mc-profile-equipment-heading`));
     for (const id of ["book", "chest"]) check(`${id} has no equipment checkbox`, !screen.querySelector(`[data-profile-resource-input="equipped:${id}"]`));
     for (const item of [sword, mail, coat, backpack]) {
       const checkbox = () => screen.querySelector(`[data-profile-resource-input="equipped:${item.id}"]`);
-      check(`${item.type} equipment starts checked`, checkbox()?.checked);
+      check(`${item.type} equipment starts equipped`, checkbox()?.getAttribute("aria-pressed") === "true" && checkbox().querySelector(".fa-hand"));
       const equipmentRow = checkbox().closest(".mc-profile-row");
       const equipmentName = equipmentRow.querySelector("dt").getBoundingClientRect();
-      const equipmentControl = equipmentRow.querySelector(".mc-profile-labelled-control").getBoundingClientRect();
+      const equipmentControl = checkbox().getBoundingClientRect();
       const equipmentQuantity = equipmentRow.querySelector("dd").getBoundingClientRect();
       check(`${item.type} name quantity and Equipped share one row`,
         equipmentName.top < equipmentControl.bottom && equipmentName.bottom > equipmentControl.top &&
         equipmentQuantity.top < equipmentControl.bottom && equipmentQuantity.bottom > equipmentControl.top);
       checkbox().click();
       await tick();
-      check(`${item.type} unequip persists through native item update`, !checkbox().checked && equipmentWrites.at(-1)[0] === item.id && equipmentWrites.at(-1)[1]["system.equipped.value"] === false);
+      check(`${item.type} unequip persists through native item update`, checkbox().getAttribute("aria-pressed") === "false" && checkbox().querySelector(".fa-backpack") && equipmentWrites.at(-1)[0] === item.id && equipmentWrites.at(-1)[1]["system.equipped.value"] === false);
+      check(`${item.type} unequip shows a success toast`, equipmentToasts.at(-1)?.message === `Unequipped ${item.name}`);
       await clickTab("combat");
       if (item === sword || item === mail) check(`${item.type} unequip refreshes Combat`, item === sword ? !screen.querySelector('[data-profile-action="weapon:sword"]')
         : !screen.querySelector('[data-profile-section="armour-body"] [data-profile-field="mail"]'));
       await clickTab("trappings");
       checkbox().click();
       await tick();
-      check(`${item.type} equip restores native state`, checkbox().checked && item.system.isEquipped);
+      check(`${item.type} equip restores native state`, checkbox().getAttribute("aria-pressed") === "true" && checkbox().querySelector(".fa-hand") && item.system.isEquipped);
+      check(`${item.type} equip shows a success toast`, equipmentToasts.at(-1)?.message === `Equipped ${item.name}`);
     }
     check("Equipment checkboxes fit the viewport", document.documentElement.scrollWidth <= innerWidth + 1);
     commands.selectActor(npc.uuid);
@@ -2420,7 +2430,143 @@ try {
     check("Social Status stays visible beside collapsed inventory", screen.querySelector('[data-profile-section="social-status"]').tagName === "SECTION" && screen.querySelector('[data-profile-field="social-status"]').checkVisibility());
     screen.querySelector('[data-profile-section="encumbrance"]').scrollIntoView({ block: "start" });
   }
-  if (params.get("preview") === "equipment") {
+  if (params.has("removal")) {
+    for (const item of actor.items.filter(item => ["sword", "handgun"].includes(item.id))) {
+      item.system.quantity = { value: 1 };
+      item.system.equipped = { value: item.id !== "handgun" };
+    }
+    for (const [id, type, name, quantity, extra] of [
+      ["coin", "money", "Gold Crown", 3, {}],
+      ["mail", "armour", "Mail Shirt", 1, { equipped: { value: true } }],
+      ["shot", "ammunition", "Shot", 4, {}],
+      ["book", "trapping", "Book", 1, {}],
+      ["rope", "trapping", "Rope", 2, {}],
+      ["coat", "trapping", "Travel Coat", 1, { equipped: { value: true }, trappingType: { value: "clothingAccessories" } }],
+      ["pack", "container", "Backpack", 1, { equipped: { value: true }, wearable: { value: true } }]
+    ]) actor.items.push({ id, type, name, parent: actor, system: { quantity: { value: quantity }, ...extra } });
+    for (const item of actor.items.filter(item => item.id !== "weapon")) item.update = async data => {
+      if ("system.equipped.value" in data) item.system.equipped.value = data["system.equipped.value"];
+      if ("system.quantity.value" in data) item.system.quantity.value = data["system.quantity.value"];
+      Hooks.emit("updateItem", item, data);
+      return item;
+    };
+    Hooks.emit("updateActor", actor, {});
+    await tick();
+    await clickTab("trappings");
+    for (const section of screen.querySelectorAll(".mc-profile-inventory-disclosure")) {
+      if (!section.open) section.querySelector(":scope > summary").click();
+    }
+    for (const id of ["weapons", "armour", "ammunition", "trappings", "containers"]) {
+      const section = screen.querySelector(`[data-profile-section="${id}"]`);
+      const buttons = [...section.querySelectorAll("[data-profile-delete]")];
+      check(`${id} rows have deletion buttons`, buttons.length > 0);
+      for (const button of buttons) {
+        const bounds = button.getBoundingClientRect();
+        const row = button.closest(".mc-profile-row").getBoundingClientRect();
+        check(`${button.dataset.profileDelete} delete has a 44px touch target and stays in its row`, bounds.width >= 44 && bounds.height >= 44 && bounds.right <= row.right + 1 && bounds.left >= row.left);
+        const controls = button.parentElement;
+        check(`${button.dataset.profileDelete} trash is rightmost`, controls.lastElementChild === button);
+        const toggle = controls.querySelector(".mc-profile-equipment-toggle");
+        if (toggle) {
+          const equipBounds = toggle.getBoundingClientRect();
+          check(`${button.dataset.profileDelete} equip toggle precedes trash with its own touch target`, equipBounds.width >= 44 && equipBounds.height >= 44 && equipBounds.right <= bounds.left);
+          check(`${button.dataset.profileDelete} retains a full-width inventory row`, row.width >= controls.closest("dl").clientWidth - 1);
+        }
+      }
+      const quantity = section.querySelector('[data-profile-edit^="quantity:"]');
+      check(`${id} quantity is a separate tappable control`, quantity && quantity.getBoundingClientRect().width >= 44 && !section.querySelector("[data-profile-quantity-delta]"));
+      quantity.click();
+      const input = section.querySelector('[data-profile-resource-input^="quantity:"]');
+      check(`${id} editor opens with numeric keyboard and selected value`, input?.inputMode === "numeric" && input.selectionStart === 0 && input.selectionEnd === input.value.length);
+      const form = input.closest("form"), bounds = form.getBoundingClientRect();
+      check(`${id} open editor fits the viewport`, bounds.left >= 0 && bounds.right <= innerWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1);
+      const editingRow = input.closest(".mc-profile-row"), nameBounds = editingRow.querySelector("dt").getBoundingClientRect();
+      check(`${id} editor stays below its item name`, bounds.top >= nameBounds.bottom - 1 && bounds.bottom <= editingRow.getBoundingClientRect().bottom + 1);
+      section.querySelector("[data-profile-resource-cancel]").click();
+    }
+    check("Money has no delete controls", !screen.querySelector('[data-profile-section="money"] [data-profile-delete]'));
+    check("Inline equipment lists omit the Equipped heading", !screen.querySelector(".mc-profile-equipment-heading"));
+    const coat = actor.items.find(item => item.id === "coat");
+    const coatToggle = () => screen.querySelector('[data-profile-resource-input="equipped:coat"]');
+    for (const value of [false, true]) {
+      const before = equipmentToasts.length;
+      coatToggle().click();
+      await tick();
+      check(`Inline toggle saves ${value} and changes its icon`, coat.system.equipped.value === value && coatToggle().getAttribute("aria-pressed") === String(value) && coatToggle().querySelector(value ? ".fa-hand" : ".fa-backpack"));
+      check(`Inline toggle announces ${value} through one toast`, equipmentToasts.length === before + 1 && equipmentToasts.at(-1).message === `${value ? "Equipped" : "Unequipped"} Travel Coat`);
+    }
+    const updateCoat = coat.update, previousToasts = equipmentToasts.length;
+    coat.update = async () => { throw new Error("Equipment update denied"); };
+    coatToggle().click();
+    await tick();
+    check("Failed equipment updates retain state and show no success toast", coatToggle().getAttribute("aria-pressed") === "true" && !coatToggle().disabled && equipmentToasts.length === previousToasts && notices.at(-1) === "Equipment update denied");
+    coat.update = updateCoat;
+    const handgunName = screen.querySelector('[data-profile-section="weapons"] [data-profile-field="handgun"] dt > span');
+    check("Handgun stays on one line beside or above its controls", handgunName.getClientRects().length === 1);
+    const trappingHeading = screen.querySelector('[data-profile-section="trappings"] h3');
+    const headingText = document.createRange();
+    headingText.selectNodeContents(trappingHeading);
+    check("Trappings heading stays on one line", headingText.getClientRects().length === 1);
+    const rope = actor.items.find(item => item.id === "rope");
+    const ropeRow = () => screen.querySelector('[data-profile-section="trappings"] [data-profile-field="rope"]');
+    for (const value of [1, 0]) {
+      ropeRow().querySelector('[data-profile-edit="quantity:rope"]').click();
+      const input = ropeRow().querySelector('[data-profile-resource-input="quantity:rope"]');
+      input.value = String(value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      ropeRow().querySelector("form").requestSubmit();
+      await tick();
+      check(`Rope quantity saves ${value} without deleting the stack`, rope.system.quantity.value === value && actor.items.includes(rope) && ropeRow().querySelector('[data-profile-edit="quantity:rope"]').textContent === String(value));
+    }
+    ropeRow().querySelector('[data-profile-edit="quantity:rope"]').click();
+    ropeRow().querySelector('[data-profile-resource-input="quantity:rope"]').value = "5";
+    ropeRow().querySelector("[data-profile-resource-cancel]").click();
+    check("Cancelling quantity edit preserves zero and its trash button", rope.system.quantity.value === 0 && ropeRow().querySelector("[data-profile-delete]"));
+    const target = { id: "delete-test", name: "Spare rope", type: "trapping", parent: actor, system: { quantity: { value: 2 } } };
+    actor.items.push(target);
+    Hooks.emit("createItem", target, {});
+    await tick();
+    let confirmation, closeConfirmation;
+    globalThis.foundry = { applications: { api: { DialogV2: { confirm: config => {
+      confirmation = config;
+      return new Promise(resolve => { closeConfirmation = resolve; });
+    } } } } };
+    const remove = () => screen.querySelector('[data-profile-delete="delete-test"]');
+    remove().click();
+    await tick();
+    check("Delete opens the requested Yes/No question", confirmation.content === "<p>Do you want to delete Spare rope?</p>" && confirmation.yes.label === "Yes" && confirmation.no.label === "No");
+    check("Delete stays busy while confirmation is open", remove().disabled && remove().getAttribute("aria-busy") === "true");
+    closeConfirmation(false);
+    await tick();
+    check("No preserves the stack and reenables deletion", actor.items.includes(target) && !remove().disabled && !deletedItems.includes(target));
+    remove().click();
+    await tick();
+    commands.selectActor(npc.uuid);
+    await tick();
+    let stale = false;
+    try { await confirmation.yes.callback(); } catch { stale = true; }
+    closeConfirmation(false);
+    await tick();
+    check("Changing character while confirming prevents deletion", stale && actor.items.includes(target));
+    commands.selectActor(actor.uuid);
+    await tick();
+    await clickTab("trappings");
+    for (const section of screen.querySelectorAll(".mc-profile-inventory-disclosure")) {
+      if (!section.open) section.querySelector(":scope > summary").click();
+    }
+    remove().click();
+    await tick();
+    await confirmation.yes.callback();
+    closeConfirmation(true);
+    await tick();
+    check("Yes removes the entire stack and refreshes its row", deletedItems.includes(target) && !actor.items.includes(target) && !remove());
+    check("Equipment deletion layout fits the viewport", document.documentElement.scrollWidth <= innerWidth + 1);
+    if (params.has("quantity-preview")) {
+      ropeRow().scrollIntoView({ block: "center" });
+      ropeRow().querySelector('[data-profile-edit="quantity:rope"]').click();
+    }
+  }
+  if (params.get("preview") === "equipment" || (params.has("removal") && !params.has("quantity-preview"))) {
     await clickTab("trappings");
     for (const section of screen.querySelectorAll(".mc-profile-inventory-disclosure")) {
       if (!section.open) section.querySelector(":scope > summary").click();

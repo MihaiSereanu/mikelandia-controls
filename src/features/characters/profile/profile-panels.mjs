@@ -145,7 +145,10 @@ export function renderProfilePanels(actor, state, commands, scope, renderNotes =
       } }
     }, scope) : null;
     const resource = row.edit ? renderProfileResourceEditor(row, actor, commands, scope) : null;
-    const equipment = row.equipment?.edit ? node("div", { className: "mc-profile-labelled-control", children: [
+    const inlineEquipment = row.equipment?.editControl === "toggle";
+    const equipment = row.equipment?.edit ? inlineEquipment
+      ? renderProfileResourceEditor({ ...row.equipment, label: row.label }, actor, commands, scope)
+      : node("div", { className: "mc-profile-labelled-control", children: [
       renderProfileResourceEditor({ ...row.equipment, label: `${row.equipment.label}: ${row.label}` }, actor, commands, scope)
     ] }) : null;
     let ingredient;
@@ -215,13 +218,30 @@ export function renderProfilePanels(actor, state, commands, scope, renderNotes =
       ] }))
     ] }) : null;
     const heading = node("dt", { className: "mc-profile-item-name", children: [label, secondary] });
+    const removal = row.removalAction ? node("button", {
+      className: "mc-profile-item-delete", children: [icon("fa-trash-can")],
+      attrs: { type: "button", "aria-label": `Delete ${row.label}`, title: `Delete ${row.label}`, "data-profile-delete": row.id },
+      on: { click: async event => {
+        const button = event.currentTarget;
+        if (button.disabled || scope.disposed) return;
+        button.disabled = true;
+        button.setAttribute("aria-busy", "true");
+        try {
+          await commands.execute(ACTOR_COMMANDS.EXECUTE_PROFILE_ACTION, {
+            actorSourceUuid: actor.sourceUuid, actionId: row.removalAction.id, actionRevision: row.removalAction.revision
+          });
+        } catch (error) { if (!scope.disposed) commands.reportCharacterMutationError?.(error); }
+        finally { if (!scope.disposed) { button.disabled = false; button.setAttribute("aria-busy", "false"); } }
+      } }
+    }, scope) : null;
     const lock = secondary && resource?.querySelector('[data-profile-counter-lock]');
     if (lock) heading.append(lock);
+    const itemQuantity = row.edit?.id.startsWith("quantity:") && row.quantityControls === "edit";
     return node("div", { className: `mc-profile-row${equipmentColumn ? " mc-profile-equipment-row" : ""}`, dataset: { profileField: row.id }, children: [
-      heading, row.value === undefined || (row.edit && row.editControl === "counter") || row.edit?.id.startsWith("quantity:") || row.edit?.id.startsWith("coin-") ? null : node("dd", { children: [
+      heading, row.value === undefined || (row.edit && row.editControl === "counter") || (row.edit?.id.startsWith("quantity:") && !itemQuantity) || row.edit?.id.startsWith("coin-") ? null : node("dd", { className: removal || itemQuantity ? "mc-profile-item-value" : "", children: [
         row.valueLabel ? node("span", { className: "mc-profile-value-label", text: `${row.valueLabel} ` }) : null,
-        node("span", { text: `${row.valuePrefix ?? ""}${valueText(row)}` })
-      ] }), description, properties, resource, equipment
+        itemQuantity ? resource : node("span", { text: `${row.valuePrefix ?? ""}${valueText(row)}` }), inlineEquipment ? equipment : null, removal
+      ] }), description, properties, itemQuantity ? null : resource, inlineEquipment ? null : equipment
     ] });
   };
   // Keep related small sections together, with the last card using spare width.
@@ -257,7 +277,8 @@ export function renderProfilePanels(actor, state, commands, scope, renderNotes =
       }
       const compact = !section.fullWidth && section.layout !== "table" && ["values", "counters"].includes(section.kind) && section.rows.length === 1;
       const inventorySection = inventory && !actor.profileInventoryTab && section.id === "gear";
-      const equipmentLabel = section.rows.find(row => row.equipment?.edit)?.equipment.label;
+      const equipmentSection = section.rows.some(row => row.equipment?.edit);
+      const equipmentLabel = section.rows.find(row => row.equipment?.edit && row.equipment.editControl !== "toggle")?.equipment.label;
       const heading = [node("h3", { text: section.label }), ...(section.summary ?? []).map(row => node("span", {
         className: "mc-profile-section-metric", dataset: { profileMetric: row.id }, text: `${row.label} ${valueText(row)}`
       }))];
@@ -312,7 +333,7 @@ export function renderProfilePanels(actor, state, commands, scope, renderNotes =
         scope.own(() => observer.disconnect());
       }
       const element = node(section.collapsible ? "details" : "section", {
-        className: `mc-profile-section mc-profile-${section.kind}${section.fullWidth ? " mc-profile-section-full-width" : ""}${section.collapsible ? " mc-profile-inventory-disclosure" : ""}${equipmentLabel ? " mc-profile-equipment-section" : ""}${section.columns ? " mc-profile-column-section" : ""}${section.layout === "inline" ? " mc-profile-section-inline" : section.layout === "table" ? " mc-profile-section-table" : section.layout === "rows" ? " mc-profile-section-rows" : section.layout === "actions" ? " mc-profile-section-actions" : ""}`, dataset: { profileSection: section.id },
+        className: `mc-profile-section mc-profile-${section.kind}${section.fullWidth ? " mc-profile-section-full-width" : ""}${section.collapsible ? " mc-profile-inventory-disclosure" : ""}${equipmentSection ? " mc-profile-equipment-section" : ""}${section.columns ? " mc-profile-column-section" : ""}${section.layout === "inline" ? " mc-profile-section-inline" : section.layout === "table" ? " mc-profile-section-table" : section.layout === "rows" ? " mc-profile-section-rows" : section.layout === "actions" ? " mc-profile-section-actions" : ""}`, dataset: { profileSection: section.id },
         children: [sectionHeading, columnHeadings, inventorySection ? inventory.body : null, ...(section.kind === "text" ? [section.richText
           ? renderEnrichedDescription(section.text, "", { gateway: commands.descriptions, uuid: actor.sourceUuid, scope, fragment: true }).content
           : node("p", { text: section.text })] : rows), disclosure]

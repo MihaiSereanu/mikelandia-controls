@@ -11,7 +11,7 @@ import { ownedWarhammerItem, weaponForActor, warhammerWeaponMode } from "./items
 import { warhammerResourceEdits, editWarhammerResource } from "./resources.mjs";
 import { warhammerRestState } from "./rest.mjs";
 import { warhammerConditionActions, executeWarhammerCondition } from "./effects.mjs";
-import { warhammerInventoryAvailable, executeWarhammerInventory } from "./inventory.mjs";
+import { warhammerInventoryAvailable, executeWarhammerInventory, warhammerRemovalActions, removeWarhammerItem } from "./inventory.mjs";
 
 const allowedKeys = new Set(["actorSourceUuid", "actorId", "actionId", "actionRevision"]);
 const unavailable = () => new CommandError("CAPABILITY_UNAVAILABLE", localizeFoundry("MIKELANDIA_CONTROLS.Panels.ActionUnavailable", "This game action is no longer available."));
@@ -24,7 +24,7 @@ function availableActions(actor, game, user = game?.user) {
   const context = readWarhammerContext(game);
   if (!context || actor?.type !== "character" || !fallbackIntegration.isActorEligible(actor, user)) return [];
   const tabs = createProfilePanels(actor, createWarhammerCharacterProfile(actor, context), context);
-  const actions = [...warhammerConditionActions(actor, game, context.revision)];
+  const actions = [...warhammerConditionActions(actor, game, context.revision), ...warhammerRemovalActions(actor, game, user)];
   const rest = warhammerRestState(actor, context);
   if (rest) actions.push(Object.freeze({ id: "rest", revision: rest.revision, label: localizeFoundry("RestRecover", "Rest and recover"), icon: "fa-bed" }));
   for (const tab of tabs) for (const section of tab.sections) {
@@ -72,6 +72,7 @@ export function createWarhammerCommands({ getGame = () => globalThis.game } = {}
       const action = actions.find(action => action.id === payload.actionId);
       if (!action) throw unavailable();
       if (action.revision !== payload.actionRevision) throw new CommandError("STALE_STATE", localizeFoundry("MIKELANDIA_CONTROLS.Panels.EditionChanged", "The game edition changed. Reopen the action."));
+      if (action.id.startsWith("delete:")) return removeWarhammerItem(action, context, getGame);
       if (action.id.startsWith("condition:")) {
         assertCurrent();
         await executeWarhammerCondition(actor, action);

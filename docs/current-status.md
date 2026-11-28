@@ -1,6 +1,6 @@
 # Current status
 
-Updated 2026-11-28. [Task map and contracts](architecture.md#task-map); [PWA operations](mobile-login.md); [migration](migration.md).
+Updated 2026-11-29. [Task map and contracts](architecture.md#task-map); [PWA operations](mobile-login.md); [migration](migration.md).
 
 ## Deployment
 
@@ -12,6 +12,8 @@ Deployments apply only to their recorded revisions. Installation and fixtures do
 - Static PWA: all 14 `/mobile/` files deployed 2026-11-24 with the revised offline toolbar, card styling and shell cache v2; remote disk and public HTTPS SHA-256 hashes matched. Worker/library now return 200; `/mobile` redirects correctly and native root/join/game/Socket.IO-script routes return 200. Foundry and Caddy remain active with no restart. No backup created, as explicitly requested. Hosted module manifest is 1.1.65; the banner, Settings icon and game-card fixes require the next module release. Receipt: `dist/offline-static-deployment.json`. [Rollback](mobile-login.md#rollback); installed-app review pending.
 
 ## Open issues and verification
+
+- WFRP inline equipment controls, quantity editing and deletion are checkout-only. Full-width rows use item name, tappable quantity, optional equip toggle, then rightmost trash. The Equipped heading and checkbox column are removed; a hand means equipped and a backpack means unequipped. Successful native updates show a five-second "Equipped <item>" or "Unequipped <item>" toast; cancelled/failed updates show no success toast. Save/Cancel edits whole-number quantities from zero upward; zero keeps the Item. Money retains its existing controls. The native Yes/No popup asks "Do you want to delete <item name>?" and removes the entire stack only after rechecking session, ownership and item state. The full Node suite and 14 native-asset browser scenarios / 2,275 checks passed, covering equipment/quantity/deletion across phone, tablet and 320px enlarged text, Money and neighboring Shadowdark inventory/quantity flows. Fresh captures reviewed: `dist/warhammer-{removal,quantity}-{phone,tablet,narrow-large-text}.png`. The broader 320px Money scenario passes Money checks then fails ingredient-picker viewport bounds; unchanged HEAD `04f26b8` reproduces it (`dist/warhammer-quantity-baseline-ingredient-failed.png`). Installed-world, physical-device and native container-content relocation remain unverified; container deletion delegates to the native system. No installation or publication by this task.
 
 - WFRP 10.2 edition detection now reads `editionSettings.tests`, retaining the legacy `use5e` fallback only when `tests` is absent. This restores WFRP5 character panels/actions and the opposed-Momentum repair with the new settings format; explicit 4e overrides stale legacy flags. Full Node suite, two native-asset phone/tablet browser fixtures (613 checks), and package validation passed. Evidence: `tests/warhammer-context.test.mjs`, profile/action/Momentum regression tests, `dist/warhammer-10.2-{phone,tablet}.png`. Actual WFRP 10.2 installed-world and physical-device validation remain pending.
 
@@ -38,6 +40,8 @@ Deployments apply only to their recorded revisions. Installation and fixtures do
 - Per-Journal Markdown export is checkout-only: companion reader button and native Journal sheet header action, with current-user access filtering and absolute image/media URLs. Actual Foundry v13/v14 sheet/download flows, Notion import and physical-device downloads remain unverified.
 
 - Desktop mode selection is checkout-only: every device exposes the interface selector; Auto keeps PCs native, and explicit Phone/Tablet choices activate the complete companion interface. Installed/hosted-world and physical-device validation remain pending.
+
+- Shadowdark Party Supplies now lists only Ration/Rations stacks; waterskins retain ordinary inventory handling. Full Node suite and 15 Party browser scenarios / 530 checks passed; the 320px enlarged-text Supplies capture was reviewed. Checkout-only; installed-world/device checks remain pending.
 
 - Party evidence remains fixtures except the read-only local HP diagnosis below. Clickable roster/Supplies portraits and the latest single-row Supplies header remain checkout-only; installed-world UI and physical-device checks are pending.
 

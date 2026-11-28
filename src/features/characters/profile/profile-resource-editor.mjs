@@ -7,6 +7,25 @@ const unlockedCounters = new Set();
 
 /** Capability data supplies input constraints; the adapter validates every save. */
 export function renderProfileResourceEditor(row, actor, commands, scope) {
+  if (row.edit.kind === "boolean" && row.editControl === "toggle") {
+    const status = row.value ? "Equipped" : "Unequipped", action = row.value ? "Unequip" : "Equip";
+    const button = node("button", {
+      className: "mc-profile-equipment-toggle", children: [icon(row.value ? "fa-hand" : "fa-backpack")],
+      attrs: { type: "button", "aria-pressed": String(row.value), "aria-label": `${action} ${row.label}`,
+        title: `${status}: ${row.label}. ${action}`, "data-profile-resource-input": row.edit.id },
+      on: { click: async () => {
+        if (scope.disposed || button.disabled) return;
+        button.disabled = true;
+        button.setAttribute("aria-busy", "true");
+        try {
+          await commands.execute(ACTOR_COMMANDS.EDIT_PROFILE_RESOURCE, { actorSourceUuid: actor.sourceUuid,
+            resourceId: row.edit.id, resourceRevision: row.edit.revision, expectedValue: row.value, value: !row.value });
+        } catch (error) { if (!scope.disposed) commands.reportCharacterMutationError?.(error); }
+        finally { if (!scope.disposed) { button.disabled = false; button.setAttribute("aria-busy", "false"); } }
+      } }
+    }, scope);
+    return button;
+  }
   if (Array.isArray(row.edit.choices)) {
     const select = node("select", { attrs: { "aria-label": row.label, "data-profile-resource-input": row.edit.id },
       children: row.edit.choices.map(choice => node("option", { text: choice.label, attrs: { value: choice.value } })),
@@ -45,6 +64,7 @@ export function renderProfileResourceEditor(row, actor, commands, scope) {
   }
   const text = (key, fallback) => localizedText(commands.localize, `MIKELANDIA_CONTROLS.Panels.${key}`, fallback);
   const quantity = row.edit.id.startsWith("quantity:");
+  const itemQuantity = quantity && row.quantityControls === "edit";
   const coin = row.edit.id.startsWith("coin-");
   const counter = row.editControl === "counter";
   const booleanCounter = counter && row.edit.kind === "boolean";
@@ -157,7 +177,7 @@ export function renderProfileResourceEditor(row, actor, commands, scope) {
     refreshLock();
     return root;
   }
-  return node("div", { className: `mc-profile-resource-editor${quantity ? " mc-profile-quantity" : coin ? " mc-profile-coin" : ""}${layoutClass}`, dataset: { profileResource: row.edit.id },
+  return node("div", { className: `mc-profile-resource-editor${quantity ? " mc-profile-quantity" : coin ? " mc-profile-coin" : ""}${itemQuantity ? " mc-profile-item-quantity" : ""}${layoutClass}`, dataset: { profileResource: row.edit.id },
     children: coin ? [open, node("div", { className: "mc-profile-coin-controls", children: [adjust(-1), adjust(1)] }), body]
-      : quantity ? [adjust(-1), open, adjust(1), body] : [open, body] });
+      : quantity && !itemQuantity ? [adjust(-1), open, adjust(1), body] : [open, body] });
 }

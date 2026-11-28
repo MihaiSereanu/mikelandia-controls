@@ -6,7 +6,7 @@ export function carriedSupplies(actor) {
   return Array.from(actor.items?.contents ?? actor.items ?? []).filter(item => item.parent === actor
     && item.visible !== false && item.type === "Basic" && item.system?.isPhysical === true
     && item.system.isIdentified === true && item.system.stashed === false
-    && /^(?:rations?|waterskin)$/iu.test(String(item.name).trim())
+    && /^rations?$/iu.test(String(item.name).trim())
     && Number.isSafeInteger(item.system.quantity) && item.system.quantity >= 0);
 }
 
@@ -21,7 +21,7 @@ export const shadowdarkParty = Object.freeze({
       if (Number.isFinite(used) && Number.isFinite(max)) slots = { used, max };
     } catch { /* Native slot calculation can be unavailable during preparation. */ }
     return { slots, supplies: carriedSupplies(actor).map(item => ({ id: String(item.id), name: String(item.name),
-      kind: /^waterskin$/iu.test(item.name.trim()) ? "waterskins" : "rations", quantity: item.system.quantity,
+      kind: "rations", quantity: item.system.quantity,
       edit: edits.find(edit => edit.id === `quantity:${item.id}`) ?? null })) };
   }
 });

@@ -133,6 +133,10 @@ const cases = [
   ["warhammer-armour-tablet", 1024, 768, "warhammer", "layout=tablet&edition=5e&preview=armour"],
   ["warhammer-equipment-phone", 390, 844, "warhammer", "layout=phone&edition=5e&preview=equipment"],
   ["warhammer-equipment-tablet", 1024, 768, "warhammer", "layout=tablet&edition=5e&preview=equipment"],
+  ...[["phone", 390, 844], ["tablet", 1024, 768], ["narrow-large-text", 320, 844]].map(([layout, width, height]) =>
+    [`warhammer-removal-${layout}`, width, height, "warhammer", `layout=${layout === "tablet" ? "tablet" : "phone"}&edition=5e&removal=true${layout === "narrow-large-text" ? "&large=true" : ""}`]),
+  ...[["phone", 390, 844], ["tablet", 1024, 768], ["narrow-large-text", 320, 844]].map(([layout, width, height]) =>
+    [`warhammer-quantity-${layout}`, width, height, "warhammer", `layout=${layout === "tablet" ? "tablet" : "phone"}&edition=5e&removal=true&quantity-preview=true${layout === "narrow-large-text" ? "&large=true" : ""}`]),
   ["warhammer-trappings-phone", 390, 844, "warhammer", "layout=phone&edition=5e&preview=trappings"],
   ["warhammer-trappings-tablet", 1024, 768, "warhammer", "layout=tablet&edition=5e&preview=trappings"],
   ["warhammer-mounts-phone", 390, 844, "warhammer", "layout=phone&edition=5e&preview=mounts"],

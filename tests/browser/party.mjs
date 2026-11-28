@@ -86,7 +86,7 @@ export async function checkParty({ f, store, uiCommands, root, check, tick, para
   if (shadowdark) {
     const observerCard = () => root.querySelector('[data-party-supplies-actor="observer"]');
     const ownedCard = () => root.querySelector('[data-party-supplies-actor="second"]');
-    check("Observer supplies are readable with no edit controls", observerCard().textContent.includes("Waterskin") && observerCard().querySelectorAll("button:not(.mc-party-portrait)").length === 0);
+    check("Observer supplies are readable with no edit controls", observerCard().textContent.includes("Rations") && observerCard().querySelectorAll("button:not(.mc-party-portrait)").length === 0);
     check("Supplies also shows portraits next to PC names", !!observerCard().querySelector(".mc-party-identity img"));
     observerCard().querySelector("button.mc-party-portrait").click(); await tick();
     check("Supplies portrait opens the same full-screen viewer", root.querySelector(".mc-image-viewer img")?.getAttribute("src") === observer.img);
@@ -105,19 +105,20 @@ export async function checkParty({ f, store, uiCommands, root, check, tick, para
       && header.scrollWidth <= header.clientWidth + 1 && slotsBounds.right <= observerCard().getBoundingClientRect().right);
     observer.name = savedName;
     f.hooks.emit("updateActor", observer, { name: savedName }); await tick();
-    check("Stashed supplies are omitted", observerCard().querySelectorAll("[data-party-item]").length === 2);
+    check("Only carried rations appear, with no waterskin rows or placeholder", observerCard().querySelectorAll("[data-party-item]").length === 1
+      && !root.querySelector(".mc-party-supplies").textContent.includes("Waterskin"));
     check("Owner supply controls work independently of Character selection", !!ownedCard().querySelector('[data-profile-edit="quantity:rations"]'));
     const buttons = [...ownedCard().querySelector('[data-party-item="rations"]').querySelectorAll("button")].map(button => button.getBoundingClientRect());
     check("Supply quantity controls fit one row with touch targets", buttons.length === 3 && buttons.every(button => button.width >= 44 && button.height >= 44 && Math.abs(button.top - buttons[0].top) < 2));
     ownedCard().querySelector('[data-party-item="rations"] [data-profile-quantity-delta="1"]').click(); await tick();
     check("Party edits the requested owned PC only", owned.items.get("rations").system.quantity === 4
       && f.actor.items.get("rations").system.quantity === 3 && store.state.selectedActorSourceUuid === originalSelection);
-    ownedCard().querySelector('[data-profile-edit="quantity:water"]').click();
+    ownedCard().querySelector('[data-profile-edit="quantity:rations"]').click();
     const input = ownedCard().querySelector("input"); input.value = "6"; input.dispatchEvent(new Event("input"));
     health.value = 2; f.hooks.emit("updateActor", observer, {}); await tick();
     check("Unrelated health updates retain the supply draft and focus", ownedCard().querySelector("input") === input && input.value === "6" && document.activeElement === input);
     input.closest("form").requestSubmit(); await tick();
-    check("Party quantity editor saves through native inventory", owned.items.get("water").system.quantity === 6);
+    check("Party quantity editor saves through native inventory", owned.items.get("rations").system.quantity === 6 && owned.items.get("water").system.quantity === 2);
     const previous = owned.items.get("rations").system.quantity;
     ownedCard().querySelector('[data-profile-edit="quantity:rations"]').click();
     const staleInput = ownedCard().querySelector("input"); staleInput.value = "9";

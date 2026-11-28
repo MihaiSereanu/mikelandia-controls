@@ -145,8 +145,8 @@ export function createWarhammerCharacterProfile(actor, context) {
       && (item.system.lore.value == "petty") === petty
   });
   const inventory = (id, labelKey, label, types) => ({ id, kind: "items", labelKey, label, collectionPath: "items", itemTypes: types,
-    equipmentEditable: true, collapsible: true, quantityEditable: id === "money",
-    ...(id === "money" ? { numericEditorLayout: "stacked" } : {}),
+    equipmentEditable: true, equipmentControl: "toggle", collapsible: true, quantityEditable: true, removalActionIdPrefix: id === "money" ? undefined : "delete",
+    numericEditorLayout: "stacked", ...(id !== "money" ? { quantityControls: "edit" } : {}),
     valuePath: "system.quantity.value", descriptionPath: "system.description.value",
     include: (item, _context, owner) => ownedWarhammerItem(owner, String(item.id), item.type) === item });
   return { tabs: [...warhammerCharacterProfile.tabs,

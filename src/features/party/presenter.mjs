@@ -70,18 +70,16 @@ export function renderParty({ state, commands, scope }) {
             text: `${text("GearSlots", "Gear Slots")}: ${member.slots ? `${member.slots.used} / ${member.slots.max}` : "—"}` })
         ] })
       ] });
-      for (const [kind, label] of [["rations", "Rations"], ["waterskins", "Waterskins"]]) {
-        const items = member.supplies.filter(item => item.kind === kind);
-        if (!items.length) card.append(node("p", { className: "mc-party-supply-empty", text: `${text(label, label)}: 0` }));
-        for (const item of items) {
-          const label = `${member.name}: ${item.name}`;
-          card.append(node("div", { className: "mc-party-supply-row", dataset: { partyItem: item.id }, children: [
-            node("span", { text: item.name }),
-            item.edit ? renderProfileResourceEditor({ label, value: item.quantity, edit: item.edit },
-              { sourceUuid: member.sourceUuid, numericEditorLayout: "stacked" }, supplyCommands, suppliesScope)
-              : node("span", { text: item.quantity })
-          ] }));
-        }
+      const items = member.supplies.filter(item => item.kind === "rations");
+      if (!items.length) card.append(node("p", { className: "mc-party-supply-empty", text: `${text("Rations", "Rations")}: 0` }));
+      for (const item of items) {
+        const label = `${member.name}: ${item.name}`;
+        card.append(node("div", { className: "mc-party-supply-row", dataset: { partyItem: item.id }, children: [
+          node("span", { text: item.name }),
+          item.edit ? renderProfileResourceEditor({ label, value: item.quantity, edit: item.edit },
+            { sourceUuid: member.sourceUuid, numericEditorLayout: "stacked" }, supplyCommands, suppliesScope)
+            : node("span", { text: item.quantity })
+        ] }));
       }
       supplies.append(card);
     }

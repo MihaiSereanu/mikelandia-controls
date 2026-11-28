@@ -20,6 +20,47 @@ function setup(t, use5e) {
   return { actor, game, pack, writes, gateway, execute };
 }
 
+for (const type of ["weapon", "armour", "ammunition", "trapping", "container"]) {
+  test(`5e ${type} quantity edits save native values, retain zero and reject stale or invalid requests`, async t => {
+    const { actor, game, gateway, execute } = setup(t, true);
+    const writes = [];
+    const item = { id: "quantity-item", name: "Supplies", type, parent: actor, system: { quantity: { value: 2 } },
+      update: async data => { writes.push(data); item.system.quantity.value = data["system.quantity.value"]; return item; } };
+    actor.items.push(item);
+    const edit = () => gateway.capabilitiesForActor(actor).profileEdits?.find(edit => edit.id === "quantity:quantity-item");
+    const payload = value => ({ resourceId: edit().id, resourceRevision: edit().revision, expectedValue: edit().value, value });
+    const view = warhammerIntegration.createActorViewRecord(actor, game.user, gateway.capabilitiesForActor);
+    const row = view.panels.find(tab => tab.id === "trappings").sections.flatMap(section => section.rows).find(row => row.id === item.id);
+    assert.equal(row.edit.id, edit().id);
+    assert.equal(row.quantityControls, "edit");
+    await execute(ACTOR_COMMANDS.EDIT_PROFILE_RESOURCE, payload(1));
+    assert.deepEqual(writes, [{ "system.quantity.value": 1 }]);
+    for (const value of [-1, 1.5, "2", Number.MAX_SAFE_INTEGER + 1]) {
+      await assert.rejects(execute(ACTOR_COMMANDS.EDIT_PROFILE_RESOURCE, payload(value)), { code: "INVALID_INPUT" });
+    }
+    const stale = payload(4);
+    item.system.quantity.value = 3;
+    await assert.rejects(execute(ACTOR_COMMANDS.EDIT_PROFILE_RESOURCE, stale), { code: "STALE_STATE" });
+    await execute(ACTOR_COMMANDS.EDIT_PROFILE_RESOURCE, payload(0));
+    assert.equal(item.system.quantity.value, 0);
+    assert.ok(actor.items.includes(item));
+    item.visible = false;
+    assert.equal(edit(), undefined);
+    item.visible = true;
+    actor.testUserPermission = () => false;
+    assert.equal(edit(), undefined);
+    assert.equal(writes.length, 2);
+  });
+}
+
+test("5e quantity editing excludes non-equipment items and malformed quantities", t => {
+  const { actor, gateway } = setup(t, true);
+  actor.items.push(...["spell", "skill", "trapping"].map((type, i) => ({
+    id: `invalid-${i}`, type, name: type, parent: actor, system: { quantity: { value: type === "trapping" ? 1.5 : 2 } }, update: async () => {}
+  })));
+  assert.ok(!gateway.capabilitiesForActor(actor).profileEdits?.some(edit => edit.id.startsWith("quantity:invalid-")));
+});
+
 for (const use5e of [true]) {
   test(`5e money editing preserves zero, rejects stale values and keeps other denominations`, async t => {
     const { actor, gateway, execute, game } = setup(t, use5e);

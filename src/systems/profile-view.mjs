@@ -129,6 +129,8 @@ export function createProfilePanels(actor, profile, { localize = localizeFoundry
             ...(entry.showCastButton === true ? { showCastButton: true } : {}),
             ...(entry.lossActionIdPrefix && actions.has(`${entry.lossActionIdPrefix}:${id}`)
               ? { lossAction: actionFor(`${entry.lossActionIdPrefix}:${id}`).action } : {}),
+            ...(entry.removalActionIdPrefix && actions.has(`${entry.removalActionIdPrefix}:${id}`)
+              ? { removalAction: actionFor(`${entry.removalActionIdPrefix}:${id}`).action } : {}),
             ...(entry.readSourceLabel ? { sourceLabel: String(entry.readSourceLabel(item) ?? "") } : {}),
             ...((typeof readProfilePath(item, entry.descriptionPath) === "string" || properties?.length)
               ? { descriptionUuid: String(item.uuid ?? `${actor.uuid}.Item.${id}`) } : {}),
@@ -146,9 +148,10 @@ export function createProfilePanels(actor, profile, { localize = localizeFoundry
               ...editFor(`ingredient:${id}`, edits.get(`ingredient:${id}`).value)
             }) } : {}),
             ...(entry.quantityEditable ? editFor(`quantity:${id}`, value) : {}),
+            ...(entry.quantityEditable && entry.quantityControls === "edit" ? { quantityControls: "edit" } : {}),
             ...(entry.equipmentEditable && edits.has(`equipped:${id}`) ? { equipment: Object.freeze({
               id: `equipped:${id}`, label: edits.get(`equipped:${id}`).choices ? localizedText(localize, "Equipment", "Equipment") : localizedText(localize, "Equipped", "Equipped"), value: edits.get(`equipped:${id}`).value,
-              format: edits.get(`equipped:${id}`).kind === "boolean" ? "boolean" : "number", editControl: "checkbox",
+              format: edits.get(`equipped:${id}`).kind === "boolean" ? "boolean" : "number", editControl: entry.equipmentControl === "toggle" ? "toggle" : "checkbox",
               ...editFor(`equipped:${id}`, edits.get(`equipped:${id}`).value)
             }) } : {}),
             ...actionFor(validId(entry.actionIdPrefix) ? `${entry.actionIdPrefix}:${id}` : undefined) }));

@@ -3683,6 +3683,21 @@ body.mc-mobile-running .warhammer.roll-dialog-v2.mc-mobile-admitted-app .mc-roll
   overflow-wrap: anywhere;
 }
 
+.mc-profile-row > .mc-profile-item-value { display: flex; align-items: center; gap: 6px; }
+.mc-profile-item-delete { flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; color: var(--mc-subtle); }
+.mc-profile-item-quantity > .mc-profile-resource-open { min-width: 44px; min-height: 44px; padding: 4px; }
+.mc-profile-item-quantity:not(.is-editing) > div { display: none; }
+.mc-profile-row > .mc-profile-item-value:has(.mc-profile-item-quantity.is-editing) { grid-column: 1 / -1; grid-row: auto; flex-basis: 100%; width: 100%; }
+.mc-profile-item-quantity.is-editing { width: 100%; min-width: 0; }
+.mc-profile-item-value:has(.mc-profile-item-quantity.is-editing) > .mc-profile-item-delete { display: none; }
+.mc-profile-equipment-toggle { flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; color: var(--mc-subtle); }
+.mc-profile-equipment-toggle[aria-pressed="true"] { color: var(--mc-text); background: var(--mc-surface); }
+.mc-profile-item-value:has(.mc-profile-item-quantity.is-editing) > .mc-profile-equipment-toggle { display: none; }
+
+@container (max-width: 18em) {
+  .mc-profile-row:has(> .mc-profile-item-value .mc-profile-equipment-toggle) > dt { flex-basis: 100%; }
+}
+
 [data-profile-section="mounts"] > dl {
   display: flex;
   flex-wrap: wrap;

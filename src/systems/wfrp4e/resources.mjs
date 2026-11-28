@@ -35,14 +35,18 @@ export function warhammerResourceEdits(actor, game, user = game?.user) {
   return Object.freeze(resources.flatMap(resource => {
     try { const state = resourceState(actor, resource, context); return state ? [state] : []; }
     catch { return []; }
-  }).concat(equipmentEdits(actor, context), moneyEdits(actor, context), ingredientEdits(actor, context), mountedEdit(actor, context)));
+  }).concat(equipmentEdits(actor, context), quantityEdits(actor, context), ingredientEdits(actor, context), mountedEdit(actor, context)));
 }
 
-function moneyEdits(actor, context) {
+function quantityEdits(actor, context) {
   return Array.from(actor.items?.contents ?? actor.items ?? []).flatMap(item => {
-    if (ownedWarhammerItem(actor, String(item.id), "money") !== item || typeof item.update !== "function" || !integer(item.system?.quantity?.value)) return [];
-    return [{ id: `quantity:${item.id}`, label: item.name, kind: "integer", min: 0, value: item.system.quantity.value,
-      revision: JSON.stringify([context.revision, item.uuid ?? item.id, item._stats?.modifiedTime ?? null]) }];
+    try {
+      if (!["money", "weapon", "armour", "ammunition", "trapping", "container"].includes(item.type)
+        || !/^[a-zA-Z0-9_-]{1,128}$/u.test(item.id) || ownedWarhammerItem(actor, String(item.id), item.type) !== item
+        || typeof item.update !== "function" || !integer(item.system?.quantity?.value)) return [];
+      return [{ id: `quantity:${item.id}`, label: item.name, kind: "integer", min: 0, value: item.system.quantity.value,
+        revision: JSON.stringify([context.revision, item.uuid ?? item.id, item.type, item.name, item._stats?.modifiedTime ?? null]) }];
+    } catch { return []; }
   });
 }
 
@@ -89,7 +93,7 @@ export async function editWarhammerResource(payload, { actor, assertCurrent, sou
     return Object.freeze({ ok: true, actorSourceUuid: sourceUuid, ...(!updated ? { cancelled: true } : {}) });
   }
   if (edit.id.startsWith("quantity:")) {
-    const item = ownedWarhammerItem(actor, edit.id.slice("quantity:".length), "money");
+    const item = Array.from(actor.items?.contents ?? actor.items ?? []).find(item => String(item.id) === edit.id.slice("quantity:".length));
     const updated = await item.update({ "system.quantity.value": payload.value });
     return Object.freeze({ ok: true, actorSourceUuid: sourceUuid, ...(!updated ? { cancelled: true } : {}) });
   }
@@ -97,6 +101,7 @@ export async function editWarhammerResource(payload, { actor, assertCurrent, sou
     const id = edit.id.slice("equipped:".length);
     const item = Array.from(actor.items?.contents ?? actor.items ?? []).find(item => String(item.id) === id);
     const updated = await item.update({ "system.equipped.value": payload.value });
+    if (updated) globalThis.ui?.notifications?.info?.(`${payload.value ? "Equipped" : "Unequipped"} ${item.name}`, { console: false, escape: true });
     return Object.freeze({ ok: true, actorId: String(actor.id), actorSourceUuid: sourceUuid, ...(!updated ? { cancelled: true } : {}) });
   }
   if (edit.id === "mounted") {
