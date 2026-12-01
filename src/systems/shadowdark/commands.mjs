@@ -7,7 +7,7 @@ import { shadowdarkPlayerProfile } from "./profile.mjs";
 import { abilities, isShadowdarkPlayer, shadowdarkContext, ownedItem, knownSpell, isShadowdarkItemTracker } from "./context.mjs";
 import { shadowdarkResourceEdits, editShadowdarkResource } from "./resources.mjs";
 
-import { carriedSupplies, shadowdarkParty } from "./party.mjs";
+import { carriedSupplies, shadowdarkParty, missingRationsEdit } from "./party.mjs";
 import { inventoryEdits, inventoryAvailable, executeInventory, equipmentEdits, editEquipment } from "./inventory.mjs";
 import { itemSpells, itemSpellRevision } from "./item-spells.mjs";
 
@@ -67,13 +67,27 @@ export function createShadowdarkCommands({ getGame = () => globalThis.game, getH
     },
     async execute(name, payload, _expected, _observer, context) {
       if (name === ACTOR_COMMANDS.EDIT_PARTY_SUPPLY) {
+        if (payload.resourceId === "quantity:rations-missing") {
+          context.assertCurrent();
+          const edit = missingRationsEdit(context.actor, getGame());
+          if (!edit) throw unavailable();
+          if (Object.keys(payload).some(key => !["actorSourceUuid", "actorId", "resourceId", "resourceRevision", "expectedValue", "value"].includes(key))
+            || !Number.isSafeInteger(payload.value) || payload.value < 0)
+            throw new CommandError("INVALID_INPUT", localizeFoundry("MIKELANDIA_CONTROLS.Inventory.INVALID_INPUT", "Enter a nonnegative whole-number quantity."));
+          if (payload.resourceRevision !== edit.revision || payload.expectedValue !== 0)
+            throw new CommandError("STALE_STATE", localizeFoundry("MIKELANDIA_CONTROLS.Inventory.STALE_STATE", "The item changed. Reopen the quantity editor."));
+          if (payload.value === 0) return { ok: true, unchanged: true, actorSourceUuid: context.sourceUuid };
+          const created = await context.actor.createEmbeddedDocuments("Item", [{ name: "Rations", type: "Basic",
+            system: { quantity: payload.value, slots: { slots_used: 1, per_slot: 3, free_carry: 0 } } }]);
+          return { ok: true, actorSourceUuid: context.sourceUuid, cancelled: !created?.length };
+        }
         const assertCurrent = () => {
           context.assertCurrent();
           if (!shadowdarkParty.isPC(context.actor) || !carriedSupplies(context.actor)
             .some(item => `quantity:${item.id}` === payload.resourceId)) throw unavailable();
         };
         assertCurrent();
-        return executeInventory(ACTOR_COMMANDS.EDIT_PROFILE_RESOURCE, payload, { ...context, assertCurrent }, getGame());
+        return executeInventory(name, payload, { ...context, assertCurrent }, getGame());
       }
       if (name === ACTOR_COMMANDS.UPDATE_BIOGRAPHY_SECTION) return shadowdarkNotes.save(context.actor, payload, context.assertCurrent);
       if (name === ACTOR_COMMANDS.EDIT_PROFILE_RESOURCE && payload.resourceId?.startsWith("equipped:")) return editEquipment(payload, context, getGame());

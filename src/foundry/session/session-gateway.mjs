@@ -538,6 +538,8 @@ export function createFoundrySessionGateway({
 }
 
 export function sessionInvalidationForHook(hook, document, changes = {}, integration = resolveSystemIntegration(globalThis.game?.system?.id)) {
+  if (["createFolder", "updateFolder", "deleteFolder"].includes(hook) && document?.type === "Actor")
+    return Object.freeze({ hook, domains: Object.freeze(["actors"]), fullDirectoryRead: true });
   if (hook === "updateUser") return Object.freeze({ hook, domains: SESSION_INVALIDATION_MAP.updateUser, fullDirectoryRead: true, refreshSelectedActor: true });
   if (hook === "updateActor") {
     const fields = changedPaths(changes);

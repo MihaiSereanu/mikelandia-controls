@@ -80,11 +80,12 @@ async function catalog(game, assertCurrent) {
 }
 export async function executeInventory(name, payload, context, game) {
   const { actor, assertCurrent, sourceUuid } = context;
-  const keys = name === ACTOR_COMMANDS.EDIT_PROFILE_RESOURCE
+  const quantityEdit = [ACTOR_COMMANDS.EDIT_PROFILE_RESOURCE, ACTOR_COMMANDS.EDIT_PARTY_SUPPLY].includes(name);
+  const keys = quantityEdit
     ? ["resourceId", "resourceRevision", "expectedValue", "value"]
     : name === ACTOR_COMMANDS.LIST_PROFILE_ITEMS ? [] : ["itemUuid", "name", "slotsUsed", "perQuantity"];
   if (Object.keys(payload).some(key => !["actorSourceUuid", "actorId", ...keys].includes(key))) throw fail("INVALID_INPUT", "Invalid inventory request.");
-  if (name === ACTOR_COMMANDS.EDIT_PROFILE_RESOURCE) {
+  if (quantityEdit) {
     const edit = inventoryEdits(actor, game).find(edit => edit.id === payload.resourceId);
     if (!edit) throw fail("CAPABILITY_UNAVAILABLE", "This item can no longer be changed.");
     if (payload.resourceRevision !== edit.revision || payload.expectedValue !== edit.value) throw fail("STALE_STATE", "The item changed. Reopen the quantity editor.");
@@ -92,7 +93,7 @@ export async function executeInventory(name, payload, context, game) {
     assertCurrent();
     const item = ownedItem(actor, payload.resourceId.slice(9));
     if (!item) throw fail("CAPABILITY_UNAVAILABLE", "This item can no longer be changed.");
-    if (payload.value === 0) {
+    if (payload.value === 0 && name !== ACTOR_COMMANDS.EDIT_PARTY_SUPPLY) {
       if (typeof actor.deleteEmbeddedDocuments !== "function") throw fail("CAPABILITY_UNAVAILABLE", "This item cannot be removed.");
       const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
       if (typeof DialogV2?.confirm !== "function") throw fail("CAPABILITY_UNAVAILABLE", "Item removal confirmation is unavailable.");

@@ -11827,8 +11827,6 @@ body.mc-mobile-running .swade.roll-dialog.mc-mobile-admitted-app .window-header 
 .mc-party-screen :is(h1, h2, h3, p) { margin: 0; overflow-wrap: anywhere; }
 .mc-party-screen h1 { margin-bottom: 16px; }
 .mc-party-roster, .mc-party-supplies { display: grid; gap: 12px; }
-.mc-party-supplies { margin-top: 24px; }
-.mc-party-supplies[hidden] { display: none !important; }
 .mc-party-member { min-width: 0; padding: 14px; border: 1px solid var(--mc-border); border-radius: 12px; background: var(--mc-surface); display: grid; gap: 8px; }
 .mc-party-member :is(h2, h3) { font-size: 1.1rem; }
 .mc-party-health { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-variant-numeric: tabular-nums; }
@@ -11839,9 +11837,11 @@ body.mc-mobile-running .swade.roll-dialog.mc-mobile-admitted-app .window-header 
 .mc-party-supply-row { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(132px, 50%); align-items: center; gap: 8px; }
 .mc-party-supply-row > span { overflow-wrap: anywhere; }
 .mc-party-supply-row .mc-profile-resource-editor { width: 100%; }
+.mc-party-supply-row .mc-profile-quantity { justify-content: flex-end; }
+.mc-party-supply-row > span:last-child { text-align: end; }
 .mc-party-supply-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0; }
 .mc-party-supply-header .mc-party-identity { overflow: hidden; }
-.mc-party-supply-header h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-party-supply-header h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mc-party-supply-header .mc-party-slots { white-space: nowrap; }
 
 .mc-party-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }

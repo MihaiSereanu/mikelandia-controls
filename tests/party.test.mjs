@@ -48,6 +48,43 @@ test("Party lists Observer PCs alphabetically without changing owned Character s
   assert.deepEqual(snapshot.party.members[1].slots, { used: 4, max: 10 });
 });
 
+for (const system of ["shadowdark", "wfrp4e"]) test(`${system} Party title uses only visible PCs' shared immediate folder`, t => {
+  const integration = resolveSystemIntegration(system), f = system === "shadowdark" ? createShadowdarkFixture() : { actor: createWarhammerActor() };
+  const game = system === "shadowdark" ? f.game : createWarhammerGame([f.actor], { use5e: true });
+  installGlobals(t, { game });
+  const folder = { id: "pcs", name: "The Lantern Company", folder: { id: "root", name: "Campaign" } };
+  f.actor.folder = folder;
+  const other = system === "shadowdark" ? createActor({ id: "other", type: "Player" }) : createWarhammerActor({ id: "other" });
+  other.folder = folder;
+  const denied = createActor({ id: "denied", type: system === "shadowdark" ? "Player" : "character", testUserPermission: () => false });
+  Object.defineProperty(denied, "folder", { get() { throw new Error("Denied folder read"); } });
+  const read = () => readParty(integration, [f.actor, other, denied], { ...game.user, isGM: false });
+  assert.equal(read().title, folder.name);
+  other.folder = { id: "different", name: folder.name };
+  assert.equal(read().title, null);
+  other.folder = null; assert.equal(read().title, null);
+  other.folder = folder; folder.name = "Renamed company"; assert.equal(read().title, "Renamed company");
+  folder.name = "  "; assert.equal(read().title, null);
+  assert.equal(readParty(integration, [], game.user).title, null);
+});
+
+test("Actor folder rename, move and deletion refresh the Party title", async t => {
+  const f = setup(t), folder = { id: "pcs", type: "Actor", name: "PCs" };
+  f.actor.folder = folder;
+  const scope = createTaskScope("party-folder"), published = [];
+  t.after(() => scope.dispose());
+  f.session.watch(scope, snapshot => published.push(snapshot), error => { throw error; });
+  folder.name = "The Lantern Company";
+  f.hooks.emit("updateFolder", folder, { name: folder.name }); await Promise.resolve();
+  assert.equal(published.at(-1).party.title, folder.name);
+  f.actor.folder = { id: "other", type: "Actor", name: "New company" };
+  f.hooks.emit("updateActor", f.actor, { folder: "other" }); await Promise.resolve();
+  assert.equal(published.at(-1).party.title, "New company");
+  f.actor.folder = null;
+  f.hooks.emit("deleteFolder", folder, {}); await Promise.resolve();
+  assert.equal(published.at(-1).party.title, null);
+});
+
 test("Party health qualifiers cover exact thresholds, zero and invalid health", t => {
   const f = setup(t);
   for (const [value, status] of [[100, "Healthy"], [51, "Healthy"], [50, "Bloodied"], [11, "Bloodied"], [10, "Critical"], [0, "Critical"]]) {
@@ -83,31 +120,93 @@ test("Party quantity writes use native inventory validation for Owner PCs and re
   }
 });
 
-test("Party native removal confirmation rechecks supply identity and view lifetime", async t => {
-  const f = setup(t);
-  let confirm, current = true;
-  installGlobals(t, { foundry: { applications: { api: { DialogV2: { confirm: async config => {
-    confirm = config; return config.yes.callback();
+test("Party retains zero Rations without confirmation and can restock the same Item", async t => {
+  const f = setup(t), item = f.actor.items.get("rations");
+  installGlobals(t, { foundry: { applications: { api: { DialogV2: { confirm: async () => {
+    assert.fail("Party zero quantities must not prompt for removal");
   } } } } } });
-  const request = f.request(0);
-  // The gateway checks the view again inside the native confirmation callback.
-  globalThis.foundry.applications.api.DialogV2.confirm = async config => { confirm = config; current = false; return config.yes.callback(); };
-  await assert.rejects(f.gateway.execute(C.EDIT_PARTY_SUPPLY, request, { isCurrent: () => current }), { code: "STALE_SESSION" });
-  assert.ok(confirm);
-  assert.equal(f.actor.items.get("rations").system.quantity, 3);
-  current = true;
-  globalThis.foundry.applications.api.DialogV2.confirm = async config => {
-    f.actor.items.get("rations").name = "Waterskin"; return config.yes.callback();
-  };
-  await assert.rejects(f.gateway.execute(C.EDIT_PARTY_SUPPLY, request), { code: "CAPABILITY_UNAVAILABLE" });
-  assert.ok(f.actor.items.get("rations"));
-  f.actor.items.get("rations").name = "Rations";
-  globalThis.foundry.applications.api.DialogV2.confirm = async () => false;
-  assert.equal((await f.gateway.execute(C.EDIT_PARTY_SUPPLY, f.request(0))).cancelled, true);
-  assert.ok(f.actor.items.get("rations"));
-  globalThis.foundry.applications.api.DialogV2.confirm = async config => config.yes.callback();
   await f.gateway.execute(C.EDIT_PARTY_SUPPLY, f.request(0));
-  assert.equal(f.actor.items.get("rations"), undefined);
+  assert.equal(f.actor.items.get("rations"), item);
+  assert.equal(item.system.quantity, 0);
+  assert.equal(f.session.read().party.members[0].supplies[0].edit.value, 0);
+  await f.gateway.execute(C.EDIT_PARTY_SUPPLY, f.request(5));
+  assert.equal(f.actor.items.get("rations"), item);
+  assert.equal(item.system.quantity, 5);
+});
+
+test("Party zero writes recheck view lifetime and reject stale or revoked requests", async t => {
+  const f = setup(t), request = f.request(0);
+  await assert.rejects(f.gateway.execute(C.EDIT_PARTY_SUPPLY, request, { isCurrent: () => false }), { code: "STALE_SESSION" });
+  f.actor.items.get("rations").system.quantity = 2;
+  await assert.rejects(f.gateway.execute(C.EDIT_PARTY_SUPPLY, request), { code: "STALE_STATE" });
+  const fresh = f.request(0);
+  f.actor.testUserPermission = (_user, level) => level === "OBSERVER";
+  await assert.rejects(f.gateway.execute(C.EDIT_PARTY_SUPPLY, fresh), { code: "FORBIDDEN" });
+  assert.equal(f.actor.items.get("rations").system.quantity, 2);
+});
+
+function missingRequest(f, value) {
+  const edit = f.session.read().party.members[0].supplies[0].edit;
+  return { actorSourceUuid: f.actor.uuid, resourceId: edit.id, resourceRevision: edit.revision, expectedValue: 0, value };
+}
+function removeRations(f) {
+  f.actor.items.splice(f.actor.items.findIndex(item => item.id === "rations"), 1);
+}
+
+test("Missing Party Rations expose zero controls, create native 1/3 and retain zero", async t => {
+  const f = setup(t); removeRations(f);
+  const row = f.session.read().party.members[0].supplies[0];
+  assert.equal(row.quantity, 0); assert.equal(row.edit.min, 0);
+  const count = f.actor.items.length;
+  await f.gateway.execute(C.EDIT_PARTY_SUPPLY, missingRequest(f, 0));
+  assert.equal(f.actor.items.length, count);
+  const request = missingRequest(f, 1);
+  await f.gateway.execute(C.EDIT_PARTY_SUPPLY, request);
+  const created = f.actor.items.at(-1);
+  assert.equal(created.name, "Rations"); assert.equal(created.type, "Basic");
+  assert.equal(created.system.quantity, 1);
+  assert.deepEqual(created.system.slots, { slots_used: 1, per_slot: 3, free_carry: 0 });
+  const edit = f.session.read().party.members[0].supplies[0].edit;
+  assert.equal(edit.id, `quantity:${created.id}`);
+  await assert.rejects(f.gateway.execute(C.EDIT_PARTY_SUPPLY, request), { code: "CAPABILITY_UNAVAILABLE" });
+  await f.gateway.execute(C.EDIT_PARTY_SUPPLY, { ...request, resourceId: edit.id, resourceRevision: edit.revision, expectedValue: 1, value: 0 });
+  assert.equal(created.system.quantity, 0); assert.equal(f.actor.items.length, count + 1);
+});
+
+test("Missing Party Rations validate input, revision, current access and absence", async t => {
+  const f = setup(t); removeRations(f);
+  const request = missingRequest(f, 4);
+  for (const value of [-1, 0.5, NaN, Infinity, "1"]) {
+    await assert.rejects(f.gateway.execute(C.EDIT_PARTY_SUPPLY, { ...request, value }), { code: "INVALID_INPUT" });
+  }
+  await assert.rejects(f.gateway.execute(C.EDIT_PARTY_SUPPLY, { ...request, extra: true }), { code: "INVALID_INPUT" });
+  for (const change of [{ resourceRevision: "stale" }, { expectedValue: 1 }]) {
+    await assert.rejects(f.gateway.execute(C.EDIT_PARTY_SUPPLY, { ...request, ...change }), { code: "STALE_STATE" });
+  }
+  await assert.rejects(f.gateway.execute(C.EDIT_PARTY_SUPPLY, request, { isCurrent: () => false }), { code: "STALE_SESSION" });
+  f.actor.testUserPermission = (_user, level) => level === "OBSERVER";
+  assert.equal(f.session.read().party.members[0].supplies[0].edit, null);
+  await assert.rejects(f.gateway.execute(C.EDIT_PARTY_SUPPLY, request), { code: "FORBIDDEN" });
+  f.actor.testUserPermission = () => true;
+  f.actor.items.push(supply(f.actor, "external", "Ration", 2));
+  await assert.rejects(f.gateway.execute(C.EDIT_PARTY_SUPPLY, request), { code: "CAPABILITY_UNAVAILABLE" });
+  assert.equal(f.actor.items.get("external").system.quantity, 2);
+});
+
+test("Missing Party Rations support GM creation, positive entry and reject duplicate in-flight creation", async t => {
+  const f = setup(t); removeRations(f);
+  f.game.user.isGM = true; f.actor.testUserPermission = user => user.isGM;
+  const request = missingRequest(f, 7), create = f.actor.createEmbeddedDocuments;
+  let release;
+  f.actor.createEmbeddedDocuments = async (...args) => {
+    await new Promise(resolve => { release = resolve; });
+    return create(...args);
+  };
+  const pending = f.gateway.execute(C.EDIT_PARTY_SUPPLY, request);
+  await assert.rejects(f.gateway.execute(C.EDIT_PARTY_SUPPLY, request), { code: "COMMAND_BUSY" });
+  release(); await pending;
+  assert.equal(f.actor.items.filter(item => item.name === "Rations").length, 1);
+  assert.equal(f.actor.items.at(-1).system.quantity, 7);
 });
 
 test("Native GM ownership grants Party supply controls while invalid quantities remain rejected", async t => {

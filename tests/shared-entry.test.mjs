@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createGame, createHooks, installGlobals } from "./helpers/foundry.mjs";
 import { MOMENTUM_QUERY } from "../src/foundry/compatibility/wfrp-opposed-momentum.mjs";
+import { moduleSystemFixes } from "../src/foundry/compatibility/module-system-fixes.mjs";
 
 for (const mode of ["auto", "native"]) {
   test(`native desktop loads shared fixes without companion UI for saved ${mode}`, async t => {
@@ -18,6 +19,7 @@ for (const mode of ["auto", "native"]) {
     assert.notEqual(f.game.wfrp4e.rolls5e.TestWFRP5e.prototype.computeHitLocation, f.originalHitLocation);
     assert.equal(f.game.initializeCanvas, f.initializeCanvas, "ordinary native startup has no mobile/cleanup boundary");
     assert.equal(f.game.modules.get("mikelandia-controls").api, undefined);
+    assert.equal(f.hooks.count("wfrp4e:createRollDialog"), 0, "native desktop must not install the mobile dialog fix");
     assert.deepEqual([...f.registered].filter(([, s]) => s.config).map(([key]) => key), ["mikelandia-controls.mode", "mikelandia-controls.fixWfrp5HitLocations"]);
     assert.equal(f.menus.length, 0);
     const reload = t.mock.method(f.window.location, "reload", () => {});
@@ -28,6 +30,23 @@ for (const mode of ["auto", "native"]) {
     assert.equal(f.config.queries[MOMENTUM_QUERY], undefined);
     assert.equal(f.Actor.prototype.update, f.originalUpdate);
     assert.equal(f.game.wfrp4e.rolls5e.TestWFRP5e.prototype.computeHitLocation, f.originalHitLocation);
+  });
+}
+
+for (const key of ["wfrpHitLocation", "wfrpOpposedMomentum"]) for (const removed of [false, true]) {
+  test(`${key} can be ${removed ? "removed" : "disabled"} independently`, async t => {
+    const previous = moduleSystemFixes[key];
+    t.after(() => { moduleSystemFixes[key] = previous; });
+    if (removed) delete moduleSystemFixes[key];
+    else moduleSystemFixes[key] = false;
+    const f = fixture(t, "native");
+    await import(`../src/entry.mjs?switch=${key}&removed=${removed}`);
+    await f.start();
+    assert.equal(f.game.wfrp4e.rolls5e.TestWFRP5e.prototype.computeHitLocation === f.originalHitLocation, key === "wfrpHitLocation");
+    assert.equal(f.registered.has("mikelandia-controls.fixWfrp5HitLocations"), key !== "wfrpHitLocation");
+    assert.equal(typeof f.config.queries[MOMENTUM_QUERY] === "function", key !== "wfrpOpposedMomentum");
+    assert.equal(f.Actor.prototype.update === f.originalUpdate, key === "wfrpOpposedMomentum");
+    f.window.dispatchEvent(new Event("pagehide"));
   });
 }
 

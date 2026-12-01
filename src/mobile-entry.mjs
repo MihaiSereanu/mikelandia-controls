@@ -51,6 +51,8 @@ import { createFoundryMobileBackGateway } from "./foundry/presentation/mobile-ba
 import { createActorEditorGateway } from "./foundry/actors/actor-editor-gateway.mjs";
 import { createMobileModuleCompatibilityGateway } from "./foundry/compatibility/mobile-module-compatibility.mjs";
 import { createWfrpThemePolicy } from "./foundry/compatibility/wfrp-theme-policy.mjs";
+import { moduleSystemFixes } from "./foundry/compatibility/module-system-fixes.mjs";
+import { installWfrpDialog } from "./foundry/compatibility/wfrp-dialog.mjs";
 
 export function installMobileClient({ getUpgradeCleanup, whenSharedReady }) {
   const getSystemIntegration = createSystemIntegrationResolver();
@@ -397,6 +399,7 @@ export function installMobileClient({ getUpgradeCleanup, whenSharedReady }) {
     const mobilePresentationSelected = () => ["phone", "tablet"].includes(readRequestedPolicy().runtimeMode);
     Hooks.once("setup", () => {
       createWfrpThemePolicy({ readMobile: mobilePresentationSelected }).start(compatibilityScope);
+      if (mobilePresentationSelected() && moduleSystemFixes.wfrpDialog) installWfrpDialog(compatibilityScope);
     });
     // Foundry installs its Window popstate listener after init returns.
     // Only a mobile page registers Mikelandia Controls's earlier Back listener.

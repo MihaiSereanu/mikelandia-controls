@@ -34,6 +34,13 @@ export async function checkParty({ f, store, uiCommands, root, check, tick, para
   for (const item of owned.items) { item.parent = owned; item.uuid = `${owned.uuid}.Item.${item.id}`; }
   if (shadowdark) {
     addSupplies(f.actor); addSupplies(observer); addSupplies(owned);
+    observer.items.splice(observer.items.findIndex(item => item.id === "rations"), 1);
+    const create = owned.createEmbeddedDocuments;
+    owned.createEmbeddedDocuments = async (...args) => {
+      const created = await create(...args);
+      for (const item of created) f.hooks.emit("createItem", item, {});
+      return created;
+    };
     const write = owned.updateEmbeddedDocuments;
     owned.updateEmbeddedDocuments = async (...args) => {
       const result = await write(...args);
@@ -49,6 +56,8 @@ export async function checkParty({ f, store, uiCommands, root, check, tick, para
         { id: "critical", type: "critical", name: "Broken arm", parent: actor, isOwner: actor.isOwner });
     }
   }
+  const pcFolder = { id: "pcs", type: "Actor", name: "PCs" };
+  for (const actor of [f.actor, observer, owned]) actor.folder = pcFolder;
   const denied = createActor({ id: "denied", uuid: "Actor.denied", name: "Secret PC", type: shadowdark ? "Player" : "character", testUserPermission: () => false });
   game.actors.push(observer, owned, denied, createActor({ id: "npc", type: shadowdark ? "NPC" : "creature", name: "Non-PC" }));
   if (shadowdark) game.actors.push(createActor({ id: "group", type: "Player", name: "Group" }));
@@ -77,6 +86,16 @@ export async function checkParty({ f, store, uiCommands, root, check, tick, para
   check("Party refresh retains the open viewer and zoom", root.querySelector(".mc-image-viewer") === viewer && Number(stage.dataset.scale) > 1);
   viewer.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await tick();
   check("Escape closes the Party portrait without leaving Party", !root.querySelector(".mc-image-viewer") && !store.state.portraitImage && store.state.route === "party");
+  check("Party heading uses the common PC folder while the navigation stays Party", root.querySelector(".mc-party-screen h1").textContent === "PCs"
+    && root.querySelector('[data-route="party"]').textContent.includes("Party"));
+  pcFolder.name = "The Lantern Company"; f.hooks.emit("updateFolder", pcFolder, { name: pcFolder.name }); await tick();
+  check("Folder renaming refreshes the Party heading", root.querySelector(".mc-party-screen h1").textContent === pcFolder.name);
+  observer.folder = null; f.hooks.emit("updateActor", observer, { folder: null }); await tick();
+  check("Unfiled PCs make the heading fall back to Party", root.querySelector(".mc-party-screen h1").textContent === "Party");
+  observer.folder = { id: "elsewhere", name: pcFolder.name }; f.hooks.emit("updateActor", observer, { folder: "elsewhere" }); await tick();
+  check("Distinct folders with identical names fall back to Party", root.querySelector(".mc-party-screen h1").textContent === "Party");
+  observer.folder = pcFolder; f.hooks.emit("updateActor", observer, { folder: pcFolder.id }); await tick();
+  check("Moving PCs into the shared folder restores its name", root.querySelector(".mc-party-screen h1").textContent === pcFolder.name);
   check("Party retains Character selection", store.state.selectedActorSourceUuid === originalSelection);
   const health = shadowdark ? observer.system.attributes.hp : observer.system.status.wounds;
   health.max = 20; health.value = 10;
@@ -87,6 +106,10 @@ export async function checkParty({ f, store, uiCommands, root, check, tick, para
     const observerCard = () => root.querySelector('[data-party-supplies-actor="observer"]');
     const ownedCard = () => root.querySelector('[data-party-supplies-actor="second"]');
     check("Observer supplies are readable with no edit controls", observerCard().textContent.includes("Rations") && observerCard().querySelectorAll("button:not(.mc-party-portrait)").length === 0);
+    check("Each PC has one card containing HP, Gear Slots and Rations", root.querySelectorAll(".mc-party-member").length === 3
+      && [...root.querySelectorAll(".mc-party-member")].every(card => card.querySelector(".mc-party-health") && card.querySelector(".mc-party-slots") && card.querySelector("[data-party-item]")));
+    check("Missing Observer Rations show zero without mutation controls", observerCard().querySelector('[data-party-item="rations-missing"]').textContent.includes("0")
+      && !observerCard().querySelector('[data-profile-edit]'));
     check("Supplies also shows portraits next to PC names", !!observerCard().querySelector(".mc-party-identity img"));
     observerCard().querySelector("button.mc-party-portrait").click(); await tick();
     check("Supplies portrait opens the same full-screen viewer", root.querySelector(".mc-image-viewer img")?.getAttribute("src") === observer.img);
@@ -96,7 +119,7 @@ export async function checkParty({ f, store, uiCommands, root, check, tick, para
     observer.name = `${savedName} ${"with an exceptionally long name ".repeat(8)}`;
     f.hooks.emit("updateActor", observer, { name: observer.name }); await tick();
     const header = observerCard().querySelector(".mc-party-supply-header");
-    const name = header.querySelector("h3"), slots = header.querySelector(".mc-party-slots");
+    const name = header.querySelector("h2"), slots = header.querySelector(".mc-party-slots");
     const nameBounds = name.getBoundingClientRect(), slotsBounds = slots.getBoundingClientRect();
     check("Supplies name and Gear Slots share one row", Math.abs((nameBounds.top + nameBounds.bottom) / 2 - (slotsBounds.top + slotsBounds.bottom) / 2) < 2);
     check("Long supply names use an ellipsis and preserve the full name", name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === "ellipsis"
@@ -109,28 +132,64 @@ export async function checkParty({ f, store, uiCommands, root, check, tick, para
       && !root.querySelector(".mc-party-supplies").textContent.includes("Waterskin"));
     check("Owner supply controls work independently of Character selection", !!ownedCard().querySelector('[data-profile-edit="quantity:rations"]'));
     const buttons = [...ownedCard().querySelector('[data-party-item="rations"]').querySelectorAll("button")].map(button => button.getBoundingClientRect());
+    const statusBounds = ownedCard().querySelector(".mc-party-health-status").getBoundingClientRect();
+    check("Rations plus aligns with the right edge of the health status", Math.abs(buttons.at(-1).right - statusBounds.right) < 2);
+    check("Read-only Rations align with the right edge of health status", Math.abs(observerCard().querySelector(".mc-party-supply-row > span:last-child").getBoundingClientRect().right
+      - observerCard().querySelector(".mc-party-health-status").getBoundingClientRect().right) < 2);
     check("Supply quantity controls fit one row with touch targets", buttons.length === 3 && buttons.every(button => button.width >= 44 && button.height >= 44 && Math.abs(button.top - buttons[0].top) < 2));
     ownedCard().querySelector('[data-party-item="rations"] [data-profile-quantity-delta="1"]').click(); await tick();
     check("Party edits the requested owned PC only", owned.items.get("rations").system.quantity === 4
       && f.actor.items.get("rations").system.quantity === 3 && store.state.selectedActorSourceUuid === originalSelection);
     ownedCard().querySelector('[data-profile-edit="quantity:rations"]').click();
     const input = ownedCard().querySelector("input"); input.value = "6"; input.dispatchEvent(new Event("input"));
+    pcFolder.name = "Lantern Company"; f.hooks.emit("updateFolder", pcFolder, { name: pcFolder.name }); await tick();
+    check("Folder heading updates preserve supply drafts and focus", ownedCard().querySelector("input") === input && document.activeElement === input && input.value === "6"
+      && root.querySelector(".mc-party-screen h1").textContent === pcFolder.name);
     health.value = 2; f.hooks.emit("updateActor", observer, {}); await tick();
     check("Unrelated health updates retain the supply draft and focus", ownedCard().querySelector("input") === input && input.value === "6" && document.activeElement === input);
+    owned.system.attributes.hp.value = 1; f.hooks.emit("updateActor", owned, {}); await tick();
+    check("Same PC health updates retain the supply draft and focus", ownedCard().querySelector("input") === input && input.value === "6" && document.activeElement === input);
     input.closest("form").requestSubmit(); await tick();
     check("Party quantity editor saves through native inventory", owned.items.get("rations").system.quantity === 6 && owned.items.get("water").system.quantity === 2);
-    const previous = owned.items.get("rations").system.quantity;
+    const rationItem = owned.items.get("rations");
     ownedCard().querySelector('[data-profile-edit="quantity:rations"]').click();
+    const zeroInput = ownedCard().querySelector("input"); zeroInput.value = "0";
+    zeroInput.closest("form").requestSubmit(); await tick();
+    check("Saving zero retains the editable Rations stack without a dialog", owned.items.get("rations") === rationItem && rationItem.system.quantity === 0
+      && !!ownedCard().querySelector('[data-profile-edit="quantity:rations"]') && !document.querySelector("dialog[open]"));
+    ownedCard().querySelector('[data-party-item="rations"] [data-profile-quantity-delta="1"]').click(); await tick();
+    check("Zero Rations can be restocked with plus", owned.items.get("rations") === rationItem && rationItem.system.quantity === 1);
+    ownedCard().querySelector('[data-party-item="rations"] [data-profile-quantity-delta="-1"]').click(); await tick();
+    check("Decrementing to zero also retains Rations", owned.items.get("rations") === rationItem && rationItem.system.quantity === 0);
+    await owned.deleteEmbeddedDocuments("Item", [rationItem.id]); f.hooks.emit("deleteItem", rationItem, {}); await tick();
+    const missingRow = () => ownedCard().querySelector('[data-party-item="rations-missing"]');
+    check("Missing Owner Rations keep minus/zero/plus with minus disabled", missingRow().querySelectorAll("button").length === 3
+      && missingRow().querySelector('[data-profile-quantity-delta="-1"]').disabled && !missingRow().querySelector('[data-profile-quantity-delta="1"]').disabled);
+    missingRow().querySelector('[data-profile-edit]').click();
+    ownedCard().querySelector("input").closest("form").requestSubmit(); await tick();
+    check("Saving missing Rations at zero creates nothing", !owned.items.some(item => item.name === "Rations" && !item.system.stashed));
+    missingRow().querySelector('[data-profile-quantity-delta="1"]').click(); await tick();
+    const added = owned.items.find(item => item.name === "Rations" && !item.system.stashed);
+    check("Plus creates one carried Ration at 1/3", added?.system.quantity === 1 && added.system.slots.per_slot === 3
+      && added.system.slots.slots_used === 1 && !!ownedCard().querySelector(`[data-profile-edit="quantity:${added.id}"]`));
+    await owned.deleteEmbeddedDocuments("Item", [added.id]); f.hooks.emit("deleteItem", added, {}); await tick();
+    missingRow().querySelector('[data-profile-edit]').click();
+    const createInput = ownedCard().querySelector("input"); createInput.value = "5";
+    createInput.closest("form").requestSubmit(); await tick();
+    const restocked = owned.items.find(item => item.name === "Rations" && !item.system.stashed);
+    check("Direct entry creates the requested Rations quantity", restocked?.system.quantity === 5 && restocked.system.slots.per_slot === 3);
+    const previous = restocked.system.quantity;
+    ownedCard().querySelector('[data-profile-edit]').click();
     const staleInput = ownedCard().querySelector("input"); staleInput.value = "9";
     owned.testUserPermission = (_user, level) => level === "OBSERVER";
     staleInput.closest("form").requestSubmit(); await tick();
-    check("Ownership revocation rejects an open supply edit", owned.items.get("rations").system.quantity === previous);
+    check("Ownership revocation rejects an open supply edit", restocked.system.quantity === previous);
     f.hooks.emit("updateActor", owned, { ownership: {} }); await tick();
     check("Revoked owner controls become read-only", ownedCard().querySelectorAll("button:not(.mc-party-portrait)").length === 0);
   } else {
     check("WFRP shows Conditions with values, Injuries and Critical Wounds", [...root.querySelectorAll("[data-party-actor]")].every(card =>
       card.textContent.includes("Bleeding 2") && card.textContent.includes("Prone") && card.textContent.includes("Torn muscle") && card.textContent.includes("Broken arm")));
-    check("WFRP Party has no mutation controls or Supplies region", root.querySelectorAll(".mc-party-screen [data-profile-action], .mc-party-screen .mc-profile-condition-controls, .mc-party-screen input").length === 0 && getComputedStyle(root.querySelector(".mc-party-supplies")).display === "none");
+    check("WFRP Party has no mutation controls or Supplies region", root.querySelectorAll(".mc-party-screen [data-profile-action], .mc-party-screen .mc-profile-condition-controls, .mc-party-screen input").length === 0 && !root.querySelector(".mc-party-supplies"));
     {
       const trigger = root.querySelector('[data-party-actor="observer"] [data-party-condition="bleeding"]');
       const effectsBefore = JSON.stringify(observer.effects.map(effect => [effect.conditionId, effect.conditionValue]));
@@ -164,10 +223,14 @@ export async function checkParty({ f, store, uiCommands, root, check, tick, para
   check("Character remains available with its original selection", store.state.route === "characters" && store.state.selectedActorSourceUuid === originalSelection);
   root.querySelector('[data-route="party"]').click(); await tick();
   await tick();
+  if (shadowdark) {
+    await f.actor.deleteEmbeddedDocuments("Item", ["rations"]); await tick();
+    check("Missing Rations controls remain available after reopening Party", !!root.querySelector(`[data-party-actor="${f.actor.id}"] [data-profile-edit="quantity:rations-missing"]`));
+  }
   viewport.scrollTop = 0;
   if (params.has("supplies")) {
     root.querySelector(`[data-party-supplies-actor="${f.actor.id}"]`).scrollIntoView({ block: "center" });
-    root.querySelector(`[data-party-supplies-actor="${f.actor.id}"] [data-profile-edit="quantity:rations"]`).click();
+    root.querySelector(`[data-party-supplies-actor="${f.actor.id}"] [data-profile-edit="quantity:rations-missing"]`).click();
     await tick();
     check("Open supply editor fits viewport width", viewport.scrollWidth <= viewport.clientWidth + 1);
   }
