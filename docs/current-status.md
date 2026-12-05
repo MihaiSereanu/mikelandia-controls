@@ -1,6 +1,6 @@
 # Current status
 
-Updated 2026-12-01. [Task map and contracts](architecture.md#task-map); [PWA operations](mobile-login.md); [migration](migration.md).
+Updated 2026-12-05. [Task map and contracts](architecture.md#task-map); [PWA operations](mobile-login.md); [migration](migration.md).
 
 ## Deployment
 
@@ -12,6 +12,8 @@ Deployments apply only to their recorded revisions. Installation and fixtures do
 - Static PWA: all 14 `/mobile/` files deployed 2026-11-24 with the revised offline toolbar, card styling and shell cache v2; remote disk and public HTTPS SHA-256 hashes matched. Worker/library now return 200; `/mobile` redirects correctly and native root/join/game/Socket.IO-script routes return 200. Foundry and Caddy remain active with no restart. No backup created, as explicitly requested. Hosted module manifest is 1.1.65; the banner, Settings icon and game-card fixes require the next module release. Receipt: `dist/offline-static-deployment.json`. [Rollback](mobile-login.md#rollback); installed-app review pending.
 
 ## Open issues and verification
+
+- WFRP roll-dialog close-delay repair is checkout-only. Admitted Phone/Tablet V2 windows enforce disabled animation after native `_preClose`, including Warhammer Library 3.5.1's override that drops close options. Native cancellation and Enter-listener cleanup remain in place; guards restore on release. The full Node suite and 28 native-asset WFRP roll-dialog, V2 fallback and shared-entry browser fixtures / 740 checks passed. The regression test reproduces the option-dropping override and verifies cancellation cleanup, desktop isolation and restoration. Installed WFRP 10.2.0 / Library 3.5.1 source was inspected; actual live-world close timing and physical-device behavior remain unverified. No installation or publication. Evidence: `tests/native-close-animation.test.mjs`, `dist/roll-dialogs-5e-*.png`.
 
 - WFRP5 dialog repair is checkout-only and installs only in Phone/Tablet mode. `moduleSystemFixes` in `src/foundry/compatibility/module-system-fixes.mjs` independently gates `wfrpDialog`, `wfrpHitLocation` and `wfrpOpposedMomentum`; false or missing entries disable installation after reload. Existing hit-location/Momentum scopes and the hit-location setting remain intact. Displayed SL edits now account for automatic contributions, the first click after typing survives native blur rerenders, and Roll/Enter recomputes before one native submission. Full Node suite: 675 passed. Shared roll-dialog/startup browser fixtures: 122 scenarios / 3,188 checks passed. Isolated Foundry 14.369 / installed WFRP 10.2.0 / Warhammer-lib 3.5.1: all seven native dialog types passed 338 field/state/submission/cancellation checks across Phone/Tablet; another 32 mouse/touch checks passed for typed-SL counter/state changes, Roll, Enter and header cancellation. Native checks confirm enabled, false and removed dialog-switch behavior and an untouched native-desktop dialog. No uncaught browser errors. Installed/hosted-world and physical-device validation remain pending; no installation or publication. Evidence: `dist/wfrp-dialog-fix-{node,browser}.txt`, `dist/wfrp-dialog-fix-validation.json`, `dist/roll-dialog-native/{fixed-types-*,fixed-interactions-*,switch-*}-report.json`.
 

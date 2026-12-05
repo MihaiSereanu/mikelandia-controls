@@ -269,7 +269,7 @@ export function enableMobileApplications(scope, {
 }
 
 /** Mobile window CSS fixes its dimensions, so V2 cannot receive the native
- * max-height transitionend event. Skip that animation through its public API;
+ * max-height transitionend event. Skip that animation through its close lifecycle;
  * otherwise close (and Shadowdark's waiting roll) hits a one-second timeout.
  * V1 sheets retain their original close method and lifecycle. */
 export function disableMobileV2CloseAnimation(application) {
@@ -282,8 +282,22 @@ export function disableMobileV2CloseAnimation(application) {
   let active = true;
   const close = function (options = {}) { return original.call(this, active ? { ...options, animate: false } : options); };
   application.close = close;
+  // Warhammer's close override drops options; core awaits _preClose before animating.
+  const preCloseDescriptor = Object.getOwnPropertyDescriptor(application, "_preClose");
+  const originalPreClose = application._preClose;
+  const preClose = async function (options) {
+    const result = await originalPreClose.call(this, options);
+    if (active) options.animate = false;
+    return result;
+  };
+  const guardPreClose = typeof originalPreClose === "function" && preCloseDescriptor?.configurable !== false;
+  if (guardPreClose) application._preClose = preClose;
   return () => {
     active = false;
+    if (guardPreClose && application._preClose === preClose) {
+      if (preCloseDescriptor) Object.defineProperty(application, "_preClose", preCloseDescriptor);
+      else delete application._preClose;
+    }
     if (application.close !== close) return;
     if (descriptor) Object.defineProperty(application, "close", descriptor);
     else delete application.close;

@@ -18,6 +18,40 @@ test("V1 and legacy sheets keep their own close behavior", () => {
     assert.equal(app.close, original); restore(); assert.equal(app.close, original);
   }
 });
+test("WFRP close overrides may discard options while native cleanup and animation suppression survive", async t => {
+  class ApplicationV2 {
+    async _preClose(options) { this.preCloseOptions = options; }
+    async close(options = {}) {
+      await this._preClose(options);
+      this.animated = options.animate !== false;
+      return this;
+    }
+  }
+  class WarhammerRollDialog extends ApplicationV2 {
+    close() {
+      this.closed = super.close();
+      this.cancelled = true;
+      this.keyListenerRemoved = true;
+    }
+  }
+  installGlobals(t, { foundry: { applications: { api: { ApplicationV2 } } } });
+  const app = new WarhammerRollDialog(), desktop = new WarhammerRollDialog();
+  const originalClose = app.close, originalPreClose = app._preClose;
+  const restore = disableMobileV2CloseAnimation(app);
+  app.close(); await app.closed;
+  assert.equal(app.animated, false);
+  assert.equal(app.preCloseOptions.animate, false);
+  assert.equal(app.cancelled, true);
+  assert.equal(app.keyListenerRemoved, true);
+  desktop.close(); await desktop.closed;
+  assert.equal(desktop.animated, true);
+  restore();
+  assert.equal(app.close, originalClose);
+  assert.equal(app._preClose, originalPreClose);
+  assert.equal(Object.hasOwn(app, "_preClose"), false);
+  app.close(); await app.closed;
+  assert.equal(app.animated, true);
+});
 test("native V2 prompts are recognized without the document-sheet isV2 flag", async t => {
   class ApplicationV2 { close(options) { return options; } }
   installGlobals(t, { foundry: { applications: { api: { ApplicationV2 } } } });
