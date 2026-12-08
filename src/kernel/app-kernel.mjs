@@ -283,7 +283,7 @@ export function createAppKernel({ store, session, offlineLibrary = null, command
       const actor = state.snapshot?.selectedActor;
       return Object.freeze({ ...preferencesGateway.controls?.(), presentation: state.formFactor,
         actorType: actor?.type,
-        profileTabs: actor?.panels?.map(tab => tab.id),
+        profileTabs: actor?.panels ? [...actor.panels.map(tab => tab.id), ...(actor.allies?.length ? ["allies"] : [])] : undefined,
         notesAvailable: actor?.notesAvailable,
         notesTabLabel: actor?.notesTabLabel,
         edition: actor?.edition,
@@ -362,6 +362,22 @@ export function createAppKernel({ store, session, offlineLibrary = null, command
         && !store.state.reconnect && !store.state.modeTransition;
       if (!isCurrent()) return Promise.reject(new Error(localizedText(localize, "MIKELANDIA_CONTROLS.Party.Inactive", "This Party view is no longer active.")));
       return guardConnection(expected => commandGateway.execute(ACTOR_COMMANDS.EDIT_PARTY_SUPPLY, payload, { ...expected, isCurrent }));
+    },
+    executeAllyCommand: (name, payload) => {
+      const owner = runtimeScope, revision = store.state.navigationRevision, pcUuid = store.state.selectedActorSourceUuid;
+      const isCurrent = () => activationCommitted && runtimeScope === owner && !owner?.disposed && readPolicy().active
+        && store.state.route === "characters" && store.state.characterTab === "allies"
+        && store.state.selectedActorSourceUuid === pcUuid && store.state.navigationRevision === revision
+        && !store.state.reconnect && !store.state.modeTransition
+        && session.canControlAlly(pcUuid, payload?.actorSourceUuid) === true;
+      if (![ACTOR_COMMANDS.EXECUTE_PROFILE_ACTION, ACTOR_COMMANDS.EDIT_PROFILE_RESOURCE].includes(name) || !isCurrent())
+        return Promise.reject(new Error("This Allies view is no longer active."));
+      return guardConnection(expected => commandGateway.execute(name, payload, { ...expected, isCurrent })).then(outcome => {
+        if (isCurrent() && preferencesGateway.moveToChatAfterRoll?.() === true
+          && outcome?.ok === true && outcome.cancelled !== true && outcome.rolled === true)
+          dispatchNavigation({ type: "navigate", route: "chat" });
+        return outcome;
+      });
     },
     execute: (name, payload, observer) => {
       if (!activationCommitted || !runtimeScope || runtimeScope.disposed || !readPolicy().active

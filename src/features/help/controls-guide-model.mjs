@@ -13,7 +13,7 @@ export function controlsGuideSections({ presentation = "phone", systemId = "dnd5
     ["magic", "WarhammerMagic"], ["effects", "WarhammerEffects"]
   ] : shadowdark ? [
     ["abilities", "ShadowdarkAbilities"], ["spells", "ShadowdarkSpells"],
-    ["inventory", "ShadowdarkInventory"], ["talents", "ShadowdarkTalents"]
+    ["inventory", "ShadowdarkInventory"], ["talents", "ShadowdarkTalents"], ["allies", "ShadowdarkAllies"]
   ] : swade ? [["main", "SwadeMain"], ["combat", "SwadeCombat"], ["powers", "SwadePowers"],
     ["inventory", "NativeInventory"], ["abilities", "SwadeAbilities"], ["effects", "SwadeConditions"]]
     : intrigue ? [["main", "IntrigueMain"], ["careers", "IntrigueCareers"], ["combat", "IntrigueCombat"],
@@ -23,7 +23,7 @@ export function controlsGuideSections({ presentation = "phone", systemId = "dnd5
       : actorType === "vehicle" ? ["VehicleStatus", "VehicleActions", "VehicleCargo", "VehicleDetails"]
         : ["DndFavourites", "DndOverview", "DndInventory", "DndSpells", "DndFeatures", "DndBiography"]
     : mappedTabs.length ? [
-      ...mappedTabs.filter(([id]) => !profileTabs || profileTabs.includes(id)).map(([, key]) => key),
+      ...mappedTabs.filter(([id]) => id === "allies" ? profileTabs?.includes(id) : !profileTabs || profileTabs.includes(id)).map(([, key]) => key),
       ...(notesAvailable ? [warhammer ? "WarhammerNotes" : swade || intrigue ? "NativeBio" : shadowdark && notesTabLabel === "Bio" ? "ShadowdarkBio" : "Notes"] : [])
     ] : ["NativeSheet"];
   const sections = [

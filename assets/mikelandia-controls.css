@@ -3442,6 +3442,23 @@ body.mc-mobile-running #pause {
 .mc-profile-group > summary { min-height: 44px; align-content: center; cursor: pointer; font-weight: 700; color: var(--mc-text); }
 .mc-profile-group > summary h3 { display: inline; margin: 0; }
 .mc-profile-group[open] > summary { margin-bottom: 10px; }
+.mc-ally { min-width: 0; }
+.mc-ally-heading { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-weight: 700; }
+.mc-ally-heading::before { content: "\25B6"; flex: none; font-size: .75em; }
+.mc-ally[open] > .mc-ally-heading::before { content: "\25BC"; }
+.mc-ally-heading > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mc-ally-health { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
+.mc-ally[open] > .mc-ally-heading { margin-bottom: 12px; }
+.mc-ally > .mc-profile-content { gap: 10px; }
+.mc-mobile-app .mc-ally .mc-profile-row dd { color: var(--mc-text); }
+.mc-mobile-app .mc-ally .mc-profile-summary-triple { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mc-ally .mc-profile-summary-triple > [data-profile-section="hp"] { grid-column: 1 / -1; }
+.mc-ally [data-profile-section="stats"] dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mc-ally [data-profile-section="stats"] .mc-profile-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 4px; }
+.mc-ally [data-profile-section="stats"] .mc-profile-row :is(dt, dd) { margin: 0; text-align: center; }
+.mc-ally [data-profile-section="stats"] .mc-profile-action { width: 100%; padding-inline: 0; }
+.mc-mobile-app[data-form-factor="tablet"] .mc-ally .mc-profile-summary-triple { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mc-mobile-app[data-form-factor="tablet"] .mc-ally .mc-profile-summary-triple > [data-profile-section="hp"] { grid-column: auto; }
 .mc-profile-group-content .mc-profile-section-heading { flex-wrap: wrap; }
 .mc-profile-group-content .mc-profile-section-heading h3 { flex-basis: 100%; }
 .mc-profile-property { padding: 8px 0; }

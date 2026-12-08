@@ -147,6 +147,10 @@ test("D&D guide retains its existing character gestures", () => {
   assert.equal(vehicleKeys.includes("Members"), false);
 });
 test("profile guide follows available tabs, Notes and Warhammer edition", () => {
+  for (const profileTabs of [["abilities"], ["abilities", "allies"]]) {
+    const sections = controlsGuideSections({ systemId: "shadowdark", characterPresentation: "profile", profileTabs });
+    assert.equal(sections.flatMap(section => section.entries).includes("ShadowdarkAllies"), profileTabs.includes("allies"));
+  }
   for (const edition of ["5e"]) {
     const sections = controlsGuideSections({ systemId: "wfrp4e", characterPresentation: "profile", edition,
       profileTabs: ["main", "combat", "effects"], notesAvailable: false });

@@ -13,6 +13,10 @@ import { checkOfflineReload } from "./browser/offline-reload.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const cases = [
+  ["allies-shadowdark-details-phone", 390, 844, "in-person", "allies=true&layout=phone&preview=details"],
+  ["allies-shadowdark-collapsed-phone", 390, 844, "in-person", "allies=true&layout=phone&preview=collapsed"],
+  ...[["phone", 390, 844], ["tablet", 1024, 768], ["narrow-large-text", 320, 844], ["unprotected", 390, 844]].map(([layout, width, height]) =>
+    [`allies-shadowdark-${layout}`, width, height, "in-person", `allies=true&layout=${layout === "tablet" ? "tablet" : "phone"}${layout === "narrow-large-text" ? "&large=true" : ""}${layout === "unprotected" ? "&unprotected=true" : ""}`]),
   ...[["phone", 390, 844], ["tablet", 1024, 768]].map(([layout, width, height]) =>
     [`warhammer-10.2-${layout}`, width, height, "warhammer", `layout=${layout}&edition102=true`]),
   ["offline-library-phone", 390, 844, "offline-library", ""],

@@ -20,6 +20,7 @@ import { checkDamageFeedback } from "/tests/browser/damage-feedback.mjs";
 import { createAppFrame } from "/src/ui/frame/app-frame.mjs";
 import { checkReconnect } from "/tests/browser/reconnect.mjs";
 import { checkParty } from "/tests/browser/party.mjs";
+import { checkAllies } from "/tests/browser/allies.mjs";
 import { checkRollChat } from "/tests/browser/roll-chat.mjs";
 
 const checks = [];
@@ -124,7 +125,9 @@ try {
   kernel.reconcile(); await tick(); await tick();
   check("complete kernel starts without a canvas", kernel.active);
   const root = document.querySelector(".mc-mobile-app");
-  if (params.get("party") === "true") {
+  if (params.get("allies") === "true") {
+    await checkAllies({ f, store, uiCommands, root, check, tick, params });
+  } else if (params.get("party") === "true") {
     await checkParty({ f, store, uiCommands, root, check, tick, params });
   } else if (params.get("rollChat") === "true") {
     await checkRollChat({ f, store, commands, uiCommands, root, values, legacy, warhammer, check, tick });

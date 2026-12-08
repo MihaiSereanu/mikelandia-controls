@@ -10,6 +10,7 @@ import { shadowdarkResourceEdits, editShadowdarkResource } from "./resources.mjs
 import { carriedSupplies, shadowdarkParty, missingRationsEdit } from "./party.mjs";
 import { inventoryEdits, inventoryAvailable, executeInventory, equipmentEdits, editEquipment } from "./inventory.mjs";
 import { itemSpells, itemSpellRevision } from "./item-spells.mjs";
+import { isShadowdarkNPC, npcActions, npcHPEdits, executeNPC } from "./allies.mjs";
 
 const unavailable = () => new CommandError("CAPABILITY_UNAVAILABLE", localizeFoundry("MIKELANDIA_CONTROLS.Panels.ActionUnavailable", "This game action is no longer available."));
 function actionsFor(actor, game, hooks, user = game?.user) {
@@ -62,10 +63,12 @@ export function createShadowdarkCommands({ getGame = () => globalThis.game, getH
     commandKey: name => name === ACTOR_COMMANDS.EXECUTE_PROFILE_ACTION ? JSON.stringify([name, "shadowdark-native-roll"]) : undefined,
     supportsCommand: name => [ACTOR_COMMANDS.EDIT_PARTY_SUPPLY, ACTOR_COMMANDS.UPDATE_BIOGRAPHY_SECTION, ACTOR_COMMANDS.EXECUTE_PROFILE_ACTION, ACTOR_COMMANDS.EDIT_PROFILE_RESOURCE, ACTOR_COMMANDS.LIST_PROFILE_ITEMS, ACTOR_COMMANDS.ADD_PROFILE_ITEM].includes(name),
     capabilitiesForActor(actor, user) {
+      if (isShadowdarkNPC(actor)) return { profileActions: npcActions(actor, getHooks()), profileEdits: npcHPEdits(actor) };
       const profileActions = actionsFor(actor, getGame(), getHooks(), user), profileEdits = [...shadowdarkResourceEdits(actor, getGame(), user), ...inventoryEdits(actor, getGame(), user), ...equipmentEdits(actor, getGame(), user)];
       return Object.freeze({ ...(inventoryAvailable(actor, getGame(), user) ? { profileInventory: true } : {}), ...(profileActions.length ? { profileActions } : {}), ...(profileEdits.length ? { profileEdits } : {}) });
     },
     async execute(name, payload, _expected, _observer, context) {
+      if (isShadowdarkNPC(context.actor)) return executeNPC(name, payload, context, getGame(), getHooks());
       if (name === ACTOR_COMMANDS.EDIT_PARTY_SUPPLY) {
         if (payload.resourceId === "quantity:rations-missing") {
           context.assertCurrent();

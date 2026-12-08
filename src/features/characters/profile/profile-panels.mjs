@@ -11,9 +11,9 @@ import { renderEnrichedDescription } from "../../../ui/primitives/enriched-descr
 import { renderProfileTooltip } from "./profile-tooltip.mjs";
 
 /** Profiles provide game labels. This renderer has no system IDs or rule paths. */
-export function renderProfilePanels(actor, state, commands, scope, renderNotes = null, presentation = { openSections: new Set() }) {
+export function renderProfilePanels(actor, state, commands, scope, renderNotes = null, presentation = { openSections: new Set() }, embedded = false) {
   const notesLabel = actor.notesTabLabel ?? "Notes";
-  const tabs = [...(actor.panels ?? []), ...(actor.notesAvailable && renderNotes ? [{ id: "notes", label: localizedText(commands.localize, `MIKELANDIA_CONTROLS.Character.Tabs.${notesLabel}`, notesLabel), sections: actor.notesSections ?? [] }] : [])];
+  const tabs = [...(actor.panels ?? []), ...(actor.allies?.length ? [{ id: "allies", label: localizedText(commands.localize, "MIKELANDIA_CONTROLS.Panels.Allies", "Allies"), sections: [] }] : []), ...(actor.notesAvailable && renderNotes ? [{ id: "notes", label: localizedText(commands.localize, `MIKELANDIA_CONTROLS.Character.Tabs.${notesLabel}`, notesLabel), sections: actor.notesSections ?? [] }] : [])];
   if (!tabs.length) return [];
   const active = tabs.find(tab => tab.id === state.characterTab) ?? tabs[0];
   const inventory = actor.profileInventory && active.id === (actor.profileInventoryTab ?? "inventory") ? renderProfileInventory(actor, commands, scope) : null;
@@ -350,15 +350,31 @@ export function renderProfilePanels(actor, state, commands, scope, renderNotes =
     }
   };
   appendSections(active.sections, sections);
+  if (active.id === "allies") {
+    const presentations = presentation.allies ??= new Map();
+    for (const ally of actor.allies) {
+      const hp = ally.panels.flatMap(tab => tab.sections).find(section => section.id === "hp")?.rows[0];
+      const heading = node("summary", { className: "mc-ally-heading", children: [node("span", { text: ally.name, attrs: { title: ally.name } }),
+        hp ? node("span", { className: "mc-ally-health", text: `HP ${valueText(hp)}` }) : null] });
+      if (!presentations.has(ally.sourceUuid)) presentations.set(ally.sourceUuid, { openSections: new Set() });
+      const allyCommands = { ...commands, execute: (name, payload) => commands.executeAllyCommand
+        ? commands.executeAllyCommand(name, payload) : Promise.reject(new Error("Ally actions are unavailable in saved copies.")) };
+      const group = node("details", { className: "mc-profile-section mc-ally", dataset: { allySource: ally.sourceUuid }, children: [heading,
+        ...renderProfilePanels(ally, { ...state, characterTab: ally.panels[0]?.id }, allyCommands, scope, null, presentations.get(ally.sourceUuid), true)] });
+      bindSection(group, heading, `allies:${ally.sourceUuid}`);
+      sections.push(group);
+    }
+    for (const uuid of presentations.keys()) if (!actor.allies.some(ally => ally.sourceUuid === uuid)) presentations.delete(uuid);
+  }
   if (active.id === "notes" && actor.notesAfterSections) sections.push(renderNotes());
   return [
-    node("nav", { className: "mc-profile-tabs", attrs: { role: "tablist" }, children: tabs.map(tab => node("button", {
+    ...(embedded ? [] : [node("nav", { className: "mc-profile-tabs", attrs: { role: "tablist" }, children: tabs.map(tab => node("button", {
       text: tab.label,
       attrs: { type: "button", role: "tab", id: `${prefix}-tab-${tab.id}`, "aria-controls": `${prefix}-panel-${tab.id}`,
         "aria-selected": String(tab === active), "data-profile-tab": tab.id },
       on: { click: () => commands.selectCharacterTab(tab.id) }
-    }, scope)) }),
-    node("div", { className: "mc-profile-content", dataset: { profileId: actor.profileId }, attrs: { role: "tabpanel", id: `${prefix}-panel-${active.id}`,
+    }, scope)) })]),
+    node("div", { className: "mc-profile-content", dataset: { profileId: actor.profileId }, attrs: embedded ? { role: "group", "aria-label": actor.name } : { role: "tabpanel", id: `${prefix}-panel-${active.id}`,
       "aria-labelledby": `${prefix}-tab-${active.id}` }, children: [
         inventory && actor.profileInventoryTab ? node("section", { className: "mc-profile-section mc-profile-inventory-tools", children: [inventory.button, inventory.body] }) : null,
         ...sections

@@ -9,10 +9,12 @@ import { shadowdarkPlayerProfile } from "./profile.mjs";
 import { createShadowdarkCommands } from "./commands.mjs";
 import { itemSpells, watchItemSpells } from "./item-spells.mjs";
 import { shadowdarkBio, watchBio } from "./bio.mjs";
+import { shadowdarkAllies } from "./allies.mjs";
 
 export const shadowdarkIntegration = Object.freeze({
   ...fallbackIntegration,
   party: shadowdarkParty,
+  allies: shadowdarkAllies,
   id: "shadowdark",
   readDamageHealth: actor => readDamageHealth(actor, "Player", "system.attributes.hp.value"),
   readCombatHealth: actor => readCombatHealth(actor, "system.attributes.hp", "SHADOWDARK.sheet.actor.hp", "HP"),

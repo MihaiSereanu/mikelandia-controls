@@ -574,7 +574,7 @@ test("NPCs, other types, unknown settings and missing data keep native access", 
   for (const type of ["NPC", "Light", "character", "vehicle"]) {
     f.actor.type = type;
     assert.equal(f.view().presentation, "native");
-    assert.deepEqual(f.gateway.capabilitiesForActor(f.actor), {});
+    if (type !== "NPC") assert.deepEqual(f.gateway.capabilitiesForActor(f.actor), {});
   }
   f.actor.type = "Player"; f.settings.usePulpMode = undefined;
   f.game.settings.get = () => undefined;

@@ -5,6 +5,7 @@ import { localizeFoundry } from "../settings/localization.mjs";
 import { ownMobileApplication } from "../presentation/mobile-ui-isolation.mjs";
 import { resolveSystemIntegration } from "../../systems/registry.mjs";
 import { readParty } from "../../systems/party.mjs";
+import { readAllies, canControlAlly } from "../../systems/allies.mjs";
 import { combatHealthChanged } from "../../systems/combat-health.mjs";
 import { actorSourceRecord, actorSourceUuid, resolveActorSource, validSourceUuid } from "../actors/character-source.mjs";
 
@@ -96,6 +97,7 @@ export function createFoundrySessionGateway({
     try {
       return Object.freeze({
         ...getSystemIntegration().createActorViewRecord(actor, user, capabilitiesForActor, game.users),
+        ...alliesFor(actor, user),
         source: actorSourceRecord(actor),
         sourceUuid: actorSourceUuid(actor),
 
@@ -104,6 +106,9 @@ export function createFoundrySessionGateway({
       finish();
     }
   };
+
+  const alliesFor = (actor, user) => getSystemIntegration().allies?.isPC(actor)
+    ? { allies: readAllies(getSystemIntegration(), actor, game.actors, user, capabilitiesForActor) } : {};
 
   const projectDirectoryActor = (actor) => {
     count("authoritative.actor.directory.projected");
@@ -227,13 +232,17 @@ export function createFoundrySessionGateway({
 
   return Object.freeze({
     read,
+    canControlAlly(pcUuid, npcUuid) {
+      return canControlAlly(getSystemIntegration(), resolveActorSource(pcUuid), resolveActorSource(npcUuid), game.user)
+        && game.actors?.get?.(npcUuid.split(".")[1])?.uuid === npcUuid;
+    },
     readOfflineActor(sourceUuid, expectedSession = {}) {
       assertSession(expectedSession);
       if (game.user?.isGM) throw new Error("GM sessions cannot populate the player offline library.");
       const actor = resolveActorSource(validSourceUuid(sourceUuid));
       if (!actor || !actorEligible(actor, game.user)) throw new Error("This character is no longer available.");
       // Do not change selection, projection dependencies or the active session snapshot.
-      return { ...getSystemIntegration().createActorViewRecord(actor, game.user, capabilitiesForActor, game.users), sourceUuid };
+      return { ...getSystemIntegration().createActorViewRecord(actor, game.user, capabilitiesForActor, game.users), ...alliesFor(actor, game.user), sourceUuid };
     },
     async readOfflineJournalStamp(journalId, expectedSession = {}) {
       assertSession(expectedSession);
@@ -553,6 +562,7 @@ export function sessionInvalidationForHook(hook, document, changes = {}, integra
       domains: Object.freeze(["actors", ...(combatChanged ? ["combat"] : [])]),
       sourceUuid,
       relatedActorId: document?.isToken ? "" : String(document?.id ?? ""),
+      ...(integration.allies && (integration.allies.isNPC(document) || fields.includes("type")) ? { refreshSelectedActor: true } : {}),
       ...(directoryActorId ? { directoryActorId } : {})
     });
   }
@@ -578,7 +588,9 @@ export function sessionInvalidationForHook(hook, document, changes = {}, integra
     return Object.freeze({ hook, domains });
   }
   const configuredDomains = SESSION_INVALIDATION_MAP[hook] ?? Object.freeze([]);
-  const refreshSelectedActor = integration.refreshSelectedActorForHook?.(hook) === true;
+  const refreshSelectedActor = integration.refreshSelectedActorForHook?.(hook) === true
+    || (!!integration.allies && ["createActor", "deleteActor", "createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"].includes(hook)
+      && integration.allies.isNPC(actorForHook(hook, document)));
   const actor = hook === "deleteToken" ? document?.actor : actorForHook(hook, document);
   const sourceUuid = actorSourceUuid(actor);
   const worldActor = actor && !actor.isToken;

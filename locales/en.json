@@ -49,6 +49,7 @@
     },
     "Panels": {
       "Main": "Main",
+      "Allies": "Allies",
       "Gear": "Gear",
       "CarriedGear": "Carried Gear",
       "EquippedGear": "Equipped Gear",
@@ -981,6 +982,7 @@
         "WarhammerEffects": "Effects: Track conditions and read injuries and other effects. Choose a condition to show its row, then use its toggle or minus/plus buttons to change it. Buttons beside active conditions run their listed actions.",
         "WarhammerNotes": "Notes: Read and edit your character notes and ambitions. Save your changes before leaving the editor.",
         "ShadowdarkAbilities": "Main: Roll ability checks and weapon attacks, track HP and other counters, and select Targets. Expand Special Ability names to read descriptions; use their action buttons to activate them.",
+        "ShadowdarkAllies": "Allies: Expand owned NPC statblocks to edit current HP, read AC and movement, roll stats, attacks and available spells, and read Features. Maximum HP stays read-only. Several allies can remain expanded.",
         "ShadowdarkSpells": "Spells: Tap a spell name or arrow to read its description. Tap the dice to cast a known spell. Lost spells remain readable.",
         "ShadowdarkInventory": "Inventory: Check slots, Equipped Gear, Carried Gear, Stashed Gear and coins. Use equipment checkboxes to equip or unequip weapons and armour. Use **Add** to choose catalog gear or create an item. Equipped quantities are read-only. Setting Carried or Stashed Gear to zero asks for confirmation before removal.",
         "ShadowdarkTalents": "Talents: Read your ancestry, class, and level talents. Expand **Details** to read more.",

@@ -1,6 +1,6 @@
 # Current status
 
-Updated 2026-12-05. [Task map and contracts](architecture.md#task-map); [PWA operations](mobile-login.md); [migration](migration.md).
+Updated 2026-12-08. [Task map and contracts](architecture.md#task-map); [PWA operations](mobile-login.md); [migration](migration.md).
 
 ## Deployment
 
@@ -12,6 +12,8 @@ Deployments apply only to their recorded revisions. Installation and fixtures do
 - Static PWA: all 14 `/mobile/` files deployed 2026-11-24 with the revised offline toolbar, card styling and shell cache v2; remote disk and public HTTPS SHA-256 hashes matched. Worker/library now return 200; `/mobile` redirects correctly and native root/join/game/Socket.IO-script routes return 200. Foundry and Caddy remain active with no restart. No backup created, as explicitly requested. Hosted module manifest is 1.1.65; the banner, Settings icon and game-card fixes require the next module release. Receipt: `dist/offline-static-deployment.json`. [Rollback](mobile-login.md#rollback); installed-app review pending.
 
 ## Open issues and verification
+
+- Shadowdark Allies adds owned NPC sheets to Character. Owned PCs expose the alphabetical roster of world NPCs owned by the logged-in user, with initially collapsed name/HP headers and multiple retained open cards. Shared embedded profiles show editable current HP (0..max), read-only maximum HP/AC/movement, stat modifiers, native stat/attack/special-attack/spell controls and readable Features. Zero-bonus special attacks remain descriptive; lost spells cannot cast. Related-Actor commands preserve the selected PC and recheck both ownerships, exact native Items and the active Allies view after prompts. Offline capture uses existing sanitation, access fingerprints and inert commands. Full Node suite and shared-system browser regressions passed; focused Allies captures include phone, tablet, 320px enlarged text and unprotected styling. Package validation passed. Installed/hosted-world and physical-device behavior remain unverified; no manual installation. Evidence: `tests/allies.test.mjs`, `tests/browser/allies.mjs`, `dist/allies-shadowdark-*.png`.
 
 - WFRP roll-dialog close-delay repair is checkout-only. Admitted Phone/Tablet V2 windows enforce disabled animation after native `_preClose`, including Warhammer Library 3.5.1's override that drops close options. Native cancellation and Enter-listener cleanup remain in place; guards restore on release. The full Node suite and 28 native-asset WFRP roll-dialog, V2 fallback and shared-entry browser fixtures / 740 checks passed. The regression test reproduces the option-dropping override and verifies cancellation cleanup, desktop isolation and restoration. Installed WFRP 10.2.0 / Library 3.5.1 source was inspected; actual live-world close timing and physical-device behavior remain unverified. No installation or publication. Evidence: `tests/native-close-animation.test.mjs`, `dist/roll-dialogs-5e-*.png`.
 
